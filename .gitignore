@@ -1,0 +1,40 @@
+# Environment variables and API secrets
+.env
+.env.*
+!.env.example
+
+# Node.js and Next.js
+node_modules/
+.next/
+out/
+
+# Flutter generated files
+flutter_app/build/
+flutter_app/.dart_tool/
+flutter_app/.flutter-plugins-dependencies
+
+# Database files and backups
+*.sql
+*.db
+*.sqlite
+*.sqlite3
+
+# Uploaded files containing user data
+storage/
+public/uploads/
+
+# Development files
+*.log
+*.tsbuildinfo
+
+# Ignore Codex backup folders
+.codex-design-backup-*/
+
+# Flutter local and generated configuration
+flutter_app/android/local.properties
+flutter_app/ios/Flutter/Generated.xcconfig
+flutter_app/ios/Flutter/flutter_export_environment.sh
+flutter_app/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+
+# Codex backups
+.codex-design-backup-*/

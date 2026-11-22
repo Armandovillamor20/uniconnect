@@ -1,0 +1,183 @@
+// UniConnect Prisma Schema
+// AI-Assisted Cross-Platform University Announcement Management System
+
+generator client {
+  provider = "prisma-client-js"
+  output = "../../node_modules/.prisma/legacy-id-client"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// =========================================================
+// USERS & AUTH
+// =========================================================
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         String   @default("STUDENT") // STUDENT | ADMIN | OFFICE
+  // Student profile fields
+  studentId    String?
+  program      String?  // e.g. "BSCS", "BSIT"
+  yearLevel    String?  // e.g. "1st Year", "2nd Year"
+  department   String?  // e.g. "College of Computer Studies"
+  // Office fields
+  officeName   String?  // e.g. "Office of the Registrar"
+  // Verification
+  verified     Boolean  @default(false)
+  // Timestamps
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  announcements Announcement[]      @relation("AuthorAnnouncements")
+  feedbacks     Feedback[]
+  notifications Notification[]
+  faqSessions   FaqSession[]
+  views         AnnouncementView[]
+  documents     Document[]          @relation("UploadedBy")
+
+  @@index([role])
+  @@index([program, yearLevel])
+}
+
+// =========================================================
+// CATEGORIES
+// =========================================================
+model Category {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  color     String   @default("#0f766e")
+  createdAt DateTime @default(now())
+
+  announcements Announcement[]
+}
+
+// =========================================================
+// ANNOUNCEMENTS
+// =========================================================
+model Announcement {
+  id             String    @id @default(cuid())
+  title          String
+  content        String @db.LongText    // full original text
+  aiSummary      String? @db.LongText   // generated student-friendly summary
+  aiKeywords     String? @db.LongText   // comma-separated keywords
+  aiCategorySuggestion String? // AI suggested category
+  // Audience targeting
+  targetPrograms     String? @db.LongText // comma-separated, null = all
+  targetYearLevels   String? @db.LongText // comma-separated, null = all
+  targetDepartments  String? @db.LongText // comma-separated, null = all
+  // Publication
+  status          String    @default("DRAFT") // DRAFT | SCHEDULED | PUBLISHED | ARCHIVED
+  scheduledAt     DateTime?
+  publishedAt     DateTime?
+  // Verification
+  publishingOffice String
+  isVerified      Boolean   @default(true)
+  sourceDocumentUrl String?
+  // Relations
+  authorId        String
+  author          User      @relation("AuthorAnnouncements", fields: [authorId], references: [id])
+  categoryId      String?
+  category        Category? @relation(fields: [categoryId], references: [id])
+  documentId      String?  @unique
+  document        Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  // Engagement
+  feedbacks       Feedback[]
+  views           AnnouncementView[]
+  notifications   Notification[]
+  // Timestamps
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status])
+  @@index([publishedAt])
+  @@index([categoryId])
+}
+
+// =========================================================
+// DOCUMENTS (Official memos uploaded by admins)
+// =========================================================
+model Document {
+  id            String   @id @default(cuid())
+  fileName      String
+  fileUrl       String   // local path under /public/uploads
+  fileType      String   // pdf, docx, txt
+  extractedText String? @db.LongText  // text extracted for AI processing & FAQ
+  uploadedById  String
+  uploadedBy    User     @relation("UploadedBy", fields: [uploadedById], references: [id])
+  announcement  Announcement?
+  createdAt     DateTime @default(now())
+}
+
+// =========================================================
+// FEEDBACK (comments + reactions)
+// =========================================================
+model Feedback {
+  id             String   @id @default(cuid())
+  type           String   // COMMENT | REACTION
+  reaction       String?  // like | love | helpful | confused
+  comment        String? @db.LongText
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // AI sentiment analysis result
+  sentiment      String?  // positive | neutral | negative
+  createdAt      DateTime @default(now())
+
+  @@index([announcementId])
+  @@index([userId])
+}
+
+// =========================================================
+// ANNOUNCEMENT VIEWS (analytics)
+// =========================================================
+model AnnouncementView {
+  id             String   @id @default(cuid())
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  viewedAt       DateTime @default(now())
+
+  @@unique([announcementId, userId])
+  @@index([announcementId])
+}
+
+// =========================================================
+// NOTIFICATIONS
+// =========================================================
+model Notification {
+  id             String   @id @default(cuid())
+  announcementId String
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel        String   // PUSH | SMS | IN_APP
+  status         String   @default("PENDING") // PENDING | SENT | FAILED
+  message        String @db.LongText
+  createdAt      DateTime @default(now())
+  sentAt         DateTime?
+
+  @@index([userId, status])
+}
+
+// =========================================================
+// FAQ CHATBOT SESSIONS
+// =========================================================
+model FaqSession {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String   @default("New Chat")
+  messages  String   @default("[]") @db.LongText // JSON array of {role, content, sources?}
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
