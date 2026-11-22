@@ -29,6 +29,7 @@ public/uploads/
 
 # Ignore Codex backup folders
 .codex-design-backup-*/
+/h -u origin main
 
 # Flutter local and generated configuration
 flutter_app/android/local.properties
