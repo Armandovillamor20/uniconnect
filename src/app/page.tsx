@@ -8,9 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import {
   Card, CardContent, CardDescription, CardHeader, CardTitle,
 } from '@/components/ui/card'
-import {
-  Tabs, TabsContent, TabsList, TabsTrigger,
-} from '@/components/ui/tabs'
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter,
 } from '@/components/ui/dialog'
@@ -26,7 +24,7 @@ import {
   Megaphone, LayoutDashboard, FileText, Users, MessageSquare,
   Sparkles, Send, Trash2, Edit, Eye, LogOut, Plus, TrendingUp,
   Clock, ThumbsUp, MessageCircle, AlertCircle, Upload, BookOpen,
-  BarChart3,
+  BarChart3, Menu, UserCog,
 } from 'lucide-react'
 
 // ============== Types ==============
@@ -234,12 +232,48 @@ function AdminApp({ token, user, onLogout }: { token: string; user: User; onLogo
   const [tab, setTab] = useState('dashboard')
   const [announcementStatus, setAnnouncementStatus] = useState('ALL')
 
+  const [menuOpen, setMenuOpen] = useState(false)
+  const canManageStudents = ['SUPER_ADMIN', 'ADMIN'].includes(user.role)
+  const sections = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'announcements', label: 'Announcements', icon: Megaphone },
+    { id: 'documents', label: 'Documents', icon: FileText },
+    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+    { id: 'categories', label: 'Categories', icon: BookOpen },
+    ...(canManageStudents ? [{ id: 'students', label: 'Students', icon: Users }] : []),
+    ...(user.role === 'SUPER_ADMIN' ? [{ id: 'accounts', label: 'Accounts', icon: UserCog }] : []),
+  ]
+  const navigation = (
+    <nav aria-label="Admin sections" className="space-y-1 p-3">
+      {sections.map(({ id, label, icon: Icon }) => (
+        <button key={id} type="button" aria-current={tab === id ? 'page' : undefined}
+          className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline-primary aria-[current=page]:bg-[#eeedff] aria-[current=page]:text-primary"
+          onClick={() => {
+            if (tab !== id) setAnnouncementStatus('ALL')
+            setTab(id)
+            setMenuOpen(false)
+          }}>
+          <Icon aria-hidden="true" className="size-4" />{label}
+        </button>
+      ))}
+    </nav>
+  )
+
   return (
     <div className="min-h-screen flex flex-col bg-[#f6f7ff]">
       {/* Header */}
       <header className="sticky top-0 z-40 border-b border-[#e5e7f3] bg-white/95 shadow-sm backdrop-blur">
         <div className="flex h-16 items-center px-4 sm:px-6 justify-between gap-3">
           <div className="flex items-center gap-3">
+            <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+              <SheetTrigger asChild>
+                <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open navigation"><Menu /></Button>
+              </SheetTrigger>
+              <SheetContent side="left" aria-describedby={undefined} className="w-64 gap-0 overflow-y-auto">
+                <SheetTitle className="border-b p-4">UniConnect Admin</SheetTitle>
+                {navigation}
+              </SheetContent>
+            </Sheet>
             <div className="w-10 h-10 rounded-xl bg-[#1c0ed7] flex items-center justify-center text-[#f7bc08]">
               <Megaphone className="w-5 h-5" />
             </div>
@@ -261,43 +295,21 @@ function AdminApp({ token, user, onLogout }: { token: string; user: User; onLogo
             </Button>
           </div>
         </div>
-        {/* Tabs */}
-        <div className="overflow-x-auto px-4 sm:px-6 pb-0">
-          <Tabs value={tab} onValueChange={value => { setAnnouncementStatus('ALL'); setTab(value) }}>
-            <TabsList className="h-12 w-max justify-start gap-1 bg-transparent p-0 [&_[data-state=active]]:bg-[#eeedff] [&_[data-state=active]]:text-[#1c0ed7] [&_[data-state=active]]:shadow-none">
-              <TabsTrigger value="dashboard" className="gap-2"><LayoutDashboard className="w-4 h-4" /> Dashboard</TabsTrigger>
-              <TabsTrigger value="announcements" className="gap-2"><Megaphone className="w-4 h-4" /> Announcements</TabsTrigger>
-              <TabsTrigger value="documents" className="gap-2"><FileText className="w-4 h-4" /> Documents</TabsTrigger>
-              <TabsTrigger value="analytics" className="gap-2"><BarChart3 className="w-4 h-4" /> Analytics</TabsTrigger>
-              <TabsTrigger value="categories" className="gap-2"><BookOpen className="w-4 h-4" /> Categories</TabsTrigger>
-              {['SUPER_ADMIN', 'ADMIN'].includes(user.role) && <TabsTrigger value="students" className="gap-2"><Users className="w-4 h-4" /> Students</TabsTrigger>}
-              {user.role === 'SUPER_ADMIN' && <TabsTrigger value="accounts" className="gap-2"><Users className="w-4 h-4" /> Accounts</TabsTrigger>}
-            </TabsList>
-          </Tabs>
-        </div>
       </header>
-
-      <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:px-8">
-        <Tabs value={tab} onValueChange={setTab}>
-          <TabsContent value="dashboard" className="mt-0">
-            <DashboardTab token={token} onAnnouncementsClick={status => { setAnnouncementStatus(status); setTab('announcements') }} onStudentsClick={['SUPER_ADMIN', 'ADMIN'].includes(user.role) ? () => setTab('students') : undefined} />
-          </TabsContent>
-          <TabsContent value="announcements" className="mt-0">
-            <AnnouncementsTab token={token} user={user} initialStatus={announcementStatus} />
-          </TabsContent>
-          <TabsContent value="documents" className="mt-0">
-            <DocumentsTab token={token} />
-          </TabsContent>
-          <TabsContent value="analytics" className="mt-0">
-            <AnalyticsTab token={token} />
-          </TabsContent>
-          {user.role === 'SUPER_ADMIN' && <TabsContent value="accounts" className="mt-0"><AccountsTab token={token} /></TabsContent>}
-          {['SUPER_ADMIN', 'ADMIN'].includes(user.role) && <TabsContent value="students" className="mt-0"><StudentsTab token={token} /></TabsContent>}
-          <TabsContent value="categories" className="mt-0">
-            <CategoriesTab token={token} />
-          </TabsContent>
-        </Tabs>
-      </main>
+      <div className="flex flex-1">
+        <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-56 shrink-0 self-start overflow-y-auto border-r border-[#e5e7f3] bg-white pt-3 md:block">
+          {navigation}
+        </aside>
+        <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 p-4 sm:p-6 lg:px-8">
+          {tab === 'dashboard' && <DashboardTab token={token} onAnnouncementsClick={status => { setAnnouncementStatus(status); setTab('announcements') }} onStudentsClick={canManageStudents ? () => setTab('students') : undefined} />}
+          {tab === 'announcements' && <AnnouncementsTab token={token} user={user} initialStatus={announcementStatus} />}
+          {tab === 'documents' && <DocumentsTab token={token} />}
+          {tab === 'analytics' && <AnalyticsTab token={token} />}
+          {tab === 'categories' && <CategoriesTab token={token} />}
+          {tab === 'students' && canManageStudents && <StudentsTab token={token} />}
+          {tab === 'accounts' && user.role === 'SUPER_ADMIN' && <AccountsTab token={token} />}
+        </main>
+      </div>
 
       <footer className="mt-auto border-t border-[#e5e7f3] bg-white py-4 px-6 text-center text-xs text-slate-500">
         UniConnect · AI-Assisted University Announcement Management System · BSCS Thesis

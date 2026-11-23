@@ -67,8 +67,11 @@ export async function POST(req: Request) {
 
     const normalizedEmail = String(email).trim().toLowerCase()
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || typeof studentId !== 'string' || !studentId.trim() || typeof name !== 'string' || !name.trim()) {
-      return NextResponse.json({ error: 'Enter a valid email, name and student ID' }, { status: 400, headers })
+    if (typeof studentId !== 'string' || !/^[0-9]{2}-[0-9]{5}$/.test(studentId)) {
+      return NextResponse.json({ error: 'Student ID must use two digits, a hyphen, then five digits (23-01422).' }, { status: 400, headers })
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || typeof name !== 'string' || !name.trim()) {
+      return NextResponse.json({ error: 'Enter a valid email and name' }, { status: 400, headers })
     }
     const existing = await db.user.findUnique({
       where: { email: normalizedEmail },
@@ -88,7 +91,7 @@ export async function POST(req: Request) {
         passwordHash: await hashPassword(password),
         name,
         role: 'STUDENT',
-        studentId: studentId.trim(),
+        studentId,
         program: program || null,
         yearLevel: yearLevel || null,
         department: department || null,
