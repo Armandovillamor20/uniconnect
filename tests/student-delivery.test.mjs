@@ -36,6 +36,43 @@ function loadTs(file, dependencies) {
   return exports
 }
 
+test('every COR revision waits for an administrator to approve it', async () => {
+  const student = { id: 1, studentId: '23-01422', role: 'STUDENT', verified: false, verifiedStudentId: null }
+  let actor = student
+  let proof
+  const db = {
+    user: {
+      findFirst: async () => student,
+      update: async ({ data }) => Object.assign(student, data),
+    },
+    registrationProof: {
+      upsert: async ({ update }) => (proof = update),
+      findUnique: async () => proof,
+    },
+    $transaction: work => work(db),
+  }
+  const dependencies = { '@/lib/db': { db }, '@/lib/auth': { getAuthUser: async () => actor } }
+  const upload = loadTs('src/app/api/student/registration-proof/route.ts', dependencies)
+  const review = loadTs('src/app/api/admin/students/route.ts', dependencies)
+  const jpeg = await require('sharp')({ create: { width: 2, height: 2, channels: 3, background: 'white' } }).jpeg().toBuffer()
+  const submit = () => upload.PUT(new Request('http://localhost/test', { method: 'PUT', headers: { 'content-type': 'image/jpeg' }, body: jpeg }))
+  const approve = revision => review.PATCH({ json: async () => ({ id: student.id, approve: true, revision }) })
+  assert.equal((await (await submit()).json()).verified, false)
+  assert.equal(student.verifiedStudentId, null)
+  const first = proof.revision
+  assert.equal((await approve(first)).status, 403)
+  actor = { role: 'ADMIN' }
+  assert.equal((await approve(first)).status, 200)
+  assert.equal(student.verifiedStudentId, student.studentId)
+  actor = student
+  assert.equal((await (await submit()).json()).verified, false)
+  assert.equal(student.verifiedStudentId, null)
+  actor = { role: 'SUPER_ADMIN' }
+  assert.equal((await approve(first)).status, 409)
+  assert.equal((await approve(proof.revision)).status, 200)
+  assert.equal(student.verified, true)
+})
+
 test('password upgrades and session expiry and revocation work for existing accounts', async () => {
   const crypto = require('node:crypto')
   let header = ''
@@ -159,12 +196,16 @@ test('local MySQL publishes once, enforces targeting, tracks reads and counts a 
         method: 'PUT', headers: { 'content-type': 'image/jpeg' }, body,
       }))
       assert.equal((await submit('text pretending to be a JPEG')).status, 400)
-      assert.equal((await submit(jpeg)).status, 409)
+      assert.equal((await (await submit(jpeg)).json()).verified, false)
+      const duplicate = await tx.registrationProof.findUnique({ where: { studentId: pending.id } })
+      reader = { ...reader, role: 'ADMIN' }
+      assert.equal((await approve(duplicate.revision)).status, 409)
+      reader = { ...pending, verified: false }
       const newId = 'NEW-' + tag
       await tx.user.update({ where: { id: pending.id }, data: { studentId: newId } })
       reader.studentId = newId
-      assert.equal((await (await submit(jpeg)).json()).verified, true)
-      assert.equal((await tx.user.findUnique({ where: { id: pending.id } })).verifiedStudentId, newId.toUpperCase())
+      assert.equal((await (await submit(jpeg)).json()).verified, false)
+      assert.equal((await tx.user.findUnique({ where: { id: pending.id } })).verifiedStudentId, null)
       const { revision } = await tx.registrationProof.findUnique({ where: { studentId: pending.id } })
       const fetchPhoto = () => photo.GET(new Request('http://localhost/test?revision=' + revision), {
         params: Promise.resolve({ id: String(pending.id) }),
@@ -172,8 +213,10 @@ test('local MySQL publishes once, enforces targeting, tracks reads and counts a 
       assert.equal((await fetchPhoto()).status, 403)
       reader = { ...reader, role: 'ADMIN' }
       assert.equal((await fetchPhoto()).headers.get('content-type'), 'image/jpeg')
+      assert.equal((await approve(revision)).status, 200)
       reader = { ...pending, studentId: newId, verified: true }
-      assert.equal((await submit(jpeg)).status, 200)
+      assert.equal((await (await submit(jpeg)).json()).verified, false)
+      assert.equal((await tx.user.findUnique({ where: { id: pending.id } })).verifiedStudentId, null)
       reader = { ...reader, role: 'ADMIN' }
       assert.equal((await fetchPhoto()).status, 404)
       assert.equal((await approve(revision)).status, 409)

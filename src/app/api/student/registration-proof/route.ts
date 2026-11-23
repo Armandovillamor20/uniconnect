@@ -54,25 +54,18 @@ export async function PUT(req: Request) {
     return Response.json({ error: 'Choose a readable JPEG photo (.jpg or .jpeg)' }, { status: 400 })
   }
 
-  const campusId = user.studentId?.trim().toUpperCase()
-  if (!campusId) return Response.json({ error: 'Your profile needs a student ID' }, { status: 400 })
+  if (!user.studentId?.trim()) return Response.json({ error: 'Your profile needs a student ID' }, { status: 400 })
 
-  try {
-    const proof = await db.$transaction(async tx => {
-      await tx.user.update({
-        where: { id: user.id }, data: { verified: true, verifiedStudentId: campusId },
-      })
-      const data = { revision: randomUUID(), jpeg: new Uint8Array(jpeg), submittedAt: new Date() }
-      return tx.registrationProof.upsert({
-        where: { studentId: user.id }, create: { studentId: user.id, ...data }, update: data,
-        select: { submittedAt: true },
-      })
+  const proof = await db.$transaction(async tx => {
+    // Serialize uploads with admin reviews. Every new revision needs its own approval.
+    await tx.user.update({
+      where: { id: user.id }, data: { verified: false, verifiedStudentId: null },
     })
-    return Response.json({ verified: true, submittedAt: proof.submittedAt })
-  } catch (error) {
-    if ((error as { code?: string }).code === 'P2002') {
-      return Response.json({ error: 'Another verified account uses this student ID. Contact your campus office.' }, { status: 409 })
-    }
-    throw error
-  }
+    const data = { revision: randomUUID(), jpeg: new Uint8Array(jpeg), submittedAt: new Date() }
+    return tx.registrationProof.upsert({
+      where: { studentId: user.id }, create: { studentId: user.id, ...data }, update: data,
+      select: { submittedAt: true },
+    })
+  })
+  return Response.json({ verified: false, submittedAt: proof.submittedAt })
 }

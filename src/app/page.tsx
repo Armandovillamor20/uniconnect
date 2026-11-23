@@ -423,13 +423,14 @@ function StudentsTab({ token }: { token: string }) {
     .some(value => value?.toLowerCase().includes(query)))
 
   return <div className="space-y-6 max-w-6xl">
-    <div><p className="mb-1 text-xs font-bold uppercase tracking-[0.14em] text-[#1c0ed7]">People</p><h2 className="text-2xl font-bold text-slate-900">Students</h2><p className="mt-1 text-sm text-slate-500">Students verify their accounts by uploading their enrollment COR. You can view the submitted photo here.</p></div>
+    <div><p className="mb-1 text-xs font-bold uppercase tracking-[0.14em] text-[#1c0ed7]">People</p><h2 className="text-2xl font-bold text-slate-900">Students</h2><p className="mt-1 text-sm text-slate-500">Review each Certificate of Registration and approve the student after confirming their enrollment details.</p></div>
     <Card><CardContent className="p-4 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3"><Input aria-label="Search students" placeholder="Search by name, ID, email or program" value={search} onChange={e => setSearch(e.target.value)} className="max-w-md" />{!loading && !error && <span className="text-xs text-slate-500">{filtered.length} of {students.length} students</span>}</div>
       {loading ? <p>Loading students...</p> : error ? <p role="alert" className="text-red-600">{error}</p> : filtered.length === 0 ? <p className="text-slate-500">{query ? 'No students match your search.' : 'No students have registered yet.'}</p> :
         <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm text-left">
           <thead><tr className="border-b text-slate-500"><th className="p-3">Name</th><th className="p-3">Student ID</th><th className="p-3">Email</th><th className="p-3">College</th><th className="p-3">Program</th><th className="p-3">Year</th><th>Campus verification</th></tr></thead>
           <tbody>{filtered.map(student => <tr key={student.id} className="border-b last:border-0"><td className="p-3">{student.name}</td><td className="p-3">{student.studentId || '—'}</td><td className="p-3">{student.email}</td><td className="p-3">{student.department || '—'}</td><td className="p-3">{student.program || '—'}</td><td className="p-3">{student.yearLevel || '—'}</td><td className="space-x-2">
+            {student.registrationProof && !student.verifiedStudentId && <span className="text-sm font-medium text-amber-800">Pending review</span>}
             {student.registrationProof && <Button variant="outline" size="sm" onClick={() => openReview(student)}>Review COR</Button>}
             {student.verifiedStudentId && <Button variant="ghost" size="sm" disabled={savingReview} onClick={() => review(student, false)}>Revoke approval</Button>}
             {!student.registrationProof && !student.verifiedStudentId && <span className="text-sm text-slate-500">Awaiting COR</span>}

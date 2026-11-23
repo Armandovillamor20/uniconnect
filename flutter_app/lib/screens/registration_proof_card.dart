@@ -140,11 +140,11 @@ class _RegistrationProofCardState extends State<RegistrationProofCard> {
                         ? 'Verified. COR photo on file.'
                         : 'Verified. You can add your COR photo below.')
                     : _submitted
-                        ? 'Submit a new COR photo to verify your account.'
+                        ? 'Pending admin review. Refresh here to check your status.'
                         : 'A COR photo is required.'),
                 const SizedBox(height: 8),
                 const Text(
-                    'Photograph the Certificate of Registration issued during enrollment. Include the full page and check that your details are readable. Submitting your JPEG verifies your account automatically.'),
+                    'Photograph the Certificate of Registration issued during enrollment. Include the full page and check that your details are readable. An administrator reviews each submission. Uploading a replacement returns your account to pending review.'),
                 const SizedBox(height: 8),
                 Wrap(spacing: 8, children: [
                   if (canTakePhoto)
