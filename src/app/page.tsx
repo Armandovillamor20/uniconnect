@@ -20,6 +20,7 @@ import { Label as LabelChip } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { toast } from 'sonner'
+import { colleges } from '@/lib/colleges'
 import {
   Megaphone, LayoutDashboard, FileText, Users, MessageSquare,
   Sparkles, Send, Trash2, Edit, Eye, LogOut, Plus, TrendingUp,
@@ -301,7 +302,7 @@ function AdminApp({ token, user, onLogout }: { token: string; user: User; onLogo
           {navigation}
         </aside>
         <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 p-4 sm:p-6 lg:px-8">
-          {tab === 'dashboard' && <DashboardTab token={token} onAnnouncementsClick={status => { setAnnouncementStatus(status); setTab('announcements') }} onStudentsClick={canManageStudents ? () => setTab('students') : undefined} />}
+          {tab === 'dashboard' && <DashboardTab user={user} token={token} onAnnouncementsClick={status => { setAnnouncementStatus(status); setTab('announcements') }} onStudentsClick={canManageStudents ? () => setTab('students') : undefined} />}
           {tab === 'announcements' && <AnnouncementsTab token={token} user={user} initialStatus={announcementStatus} />}
           {tab === 'documents' && <DocumentsTab token={token} />}
           {tab === 'analytics' && <AnalyticsTab token={token} />}
@@ -323,15 +324,16 @@ function AccountsTab({ token }: { token: string }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [role, setRole] = useState('ADMIN')
+  const [department, setDepartment] = useState('')
   const [officeName, setOfficeName] = useState('')
   const [loading, setLoading] = useState(false)
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     setLoading(true)
     try {
-      await api('/api/admin/accounts', { method: 'POST', body: JSON.stringify({ name, email, password, role, officeName }) }, token)
+      await api('/api/admin/accounts', { method: 'POST', body: JSON.stringify({ name, email, password, role, officeName, department: role === 'ADMIN' ? department : null }) }, token)
       toast.success('Account created successfully')
-      setName(''); setEmail(''); setPassword(''); setOfficeName(''); setRole('ADMIN')
+      setName(''); setEmail(''); setPassword(''); setOfficeName(''); setRole('ADMIN'); setDepartment('')
     } catch (error: any) { toast.error(error.message) }
     finally { setLoading(false) }
   }
@@ -343,6 +345,13 @@ function AccountsTab({ token }: { token: string }) {
         <div className="space-y-2"><Label htmlFor="account-email">Email</Label><Input id="account-email" type="email" value={email} onChange={e => setEmail(e.target.value)} required /></div>
         <div className="space-y-2"><Label htmlFor="account-password">Password</Label><Input id="account-password" type="password" minLength={8} value={password} onChange={e => setPassword(e.target.value)} required /></div>
         <div className="space-y-2"><Label htmlFor="account-role">Account type</Label><Select value={role} onValueChange={setRole}><SelectTrigger id="account-role" className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="ADMIN">Administrator</SelectItem><SelectItem value="OFFICE">University Office</SelectItem></SelectContent></Select></div>
+        {role === 'ADMIN' && <div className="space-y-2">
+          <Label htmlFor="account-college">Designated college</Label>
+          <Select required value={department} onValueChange={setDepartment}>
+            <SelectTrigger id="account-college" className="w-full"><SelectValue placeholder="Choose a college" /></SelectTrigger>
+            <SelectContent>{colleges.map(college => <SelectItem key={college} value={college}>{college}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>}
         {role === 'OFFICE' && <div className="space-y-2"><Label htmlFor="account-office">Office name</Label><Input id="account-office" value={officeName} onChange={e => setOfficeName(e.target.value)} required /></div>}
         <Button type="submit" disabled={loading}>{loading ? 'Creating...' : 'Create account'}</Button>
       </form>
@@ -449,7 +458,7 @@ function StudentsTab({ token }: { token: string }) {
 }
 
 // ============== Dashboard Tab ==============
-function DashboardTab({ token, onStudentsClick, onAnnouncementsClick }: { token: string; onStudentsClick?: () => void; onAnnouncementsClick: (status: string) => void }) {
+function DashboardTab({ user, token, onStudentsClick, onAnnouncementsClick }: { user: User; token: string; onStudentsClick?: () => void; onAnnouncementsClick: (status: string) => void }) {
   const [feedback, setFeedback] = useState<FeedbackFilter | null>(null)
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(true)
@@ -469,8 +478,8 @@ function DashboardTab({ token, onStudentsClick, onAnnouncementsClick }: { token:
   return (
     <div className="space-y-6 max-w-6xl">
       <div className="rounded-2xl bg-gradient-to-r from-[#1c0ed7] to-[#100778] p-6 text-white sm:p-8">
-        <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-[#f7bc08]">Admin overview</p>
-        <h2 className="text-2xl font-bold">Dashboard</h2>
+        {user.role === 'ADMIN' && user.department && <p className="mb-2 text-sm font-semibold text-[#ffdc72]">{user.department}</p>}
+        <h2 className="text-2xl font-bold">{user.role === 'SUPER_ADMIN' ? 'Super Admin Dashboard' : user.role === 'ADMIN' ? 'Admin Dashboard' : 'Office Dashboard'}</h2>
         <p className="mt-2 text-sm text-white/80">Overview of university announcements and student engagement</p>
       </div>
 
