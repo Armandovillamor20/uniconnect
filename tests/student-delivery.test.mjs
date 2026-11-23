@@ -36,6 +36,28 @@ function loadTs(file, dependencies) {
   return exports
 }
 
+test('only admins can delete accounts and only students can be targeted', async () => {
+  const roles = new Map([[1, 'STUDENT'], [2, 'STUDENT'], [3, 'ADMIN'], [4, 'SUPER_ADMIN'], [5, 'OFFICE']])
+  let actor = null
+  const route = loadTs('src/app/api/admin/students/[id]/route.ts', {
+    '@/lib/auth': { getAuthUser: async () => actor },
+    '@/lib/ids': await import('../src/lib/ids.ts'),
+    '@/lib/db': { db: { user: { deleteMany: async ({ where }) => {
+      assert.equal(where.role, 'STUDENT')
+      return { count: roles.get(where.id) === where.role && roles.delete(where.id) ? 1 : 0 }
+    } } } },
+  })
+  const remove = id => route.DELETE(null, { params: Promise.resolve({ id }) })
+  for (actor of [null, { role: 'OFFICE' }, { role: 'STUDENT' }]) assert.equal((await remove('1')).status, 403)
+  actor = { role: 'ADMIN' }
+  assert.equal((await remove('invalid')).status, 400)
+  for (const id of ['3', '4', '5']) assert.equal((await remove(id)).status, 404)
+  assert.equal((await remove('1')).status, 204)
+  assert.equal((await remove('1')).status, 404)
+  actor = { role: 'SUPER_ADMIN' }
+  assert.equal((await remove('2')).status, 204)
+})
+
 test('every COR revision waits for an administrator to approve it', async () => {
   const student = { id: 1, studentId: '23-01422', role: 'STUDENT', verified: false, verifiedStudentId: null }
   let actor = student

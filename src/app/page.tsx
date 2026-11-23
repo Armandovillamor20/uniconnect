@@ -369,6 +369,7 @@ function StudentsTab({ token }: { token: string }) {
   const [photoError, setPhotoError] = useState('')
   const [photoReady, setPhotoReady] = useState(false)
   const [savingReview, setSavingReview] = useState(false)
+  const [deletingId, setDeletingId] = useState<number | null>(null)
   const [refresh, setRefresh] = useState(0)
 
   useEffect(() => {
@@ -407,6 +408,17 @@ function StudentsTab({ token }: { token: string }) {
   }
 
   const query = search.trim().toLowerCase()
+  async function deleteStudent(student: User) {
+    if (!window.confirm(`Permanently delete ${student.name} (${student.email})? This removes their account, COR photo, feedback, announcement views, notifications, and FAQ history. This cannot be undone.`)) return
+    setDeletingId(student.id)
+    try {
+      await api('/api/admin/students/' + student.id, { method: 'DELETE' }, token)
+      setStudents(previous => previous.filter(account => account.id !== student.id))
+      setRefresh(value => value + 1)
+      toast.success('Student account deleted')
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to delete student account') }
+    finally { setDeletingId(null) }
+  }
   async function review(student: User, approve: boolean) {
     setSavingReview(true)
     try {
@@ -428,13 +440,15 @@ function StudentsTab({ token }: { token: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3"><Input aria-label="Search students" placeholder="Search by name, ID, email or program" value={search} onChange={e => setSearch(e.target.value)} className="max-w-md" />{!loading && !error && <span className="text-xs text-slate-500">{filtered.length} of {students.length} students</span>}</div>
       {loading ? <p>Loading students...</p> : error ? <p role="alert" className="text-red-600">{error}</p> : filtered.length === 0 ? <p className="text-slate-500">{query ? 'No students match your search.' : 'No students have registered yet.'}</p> :
         <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm text-left">
-          <thead><tr className="border-b text-slate-500"><th className="p-3">Name</th><th className="p-3">Student ID</th><th className="p-3">Email</th><th className="p-3">College</th><th className="p-3">Program</th><th className="p-3">Year</th><th>Campus verification</th></tr></thead>
+          <thead><tr className="border-b text-slate-500"><th className="p-3">Name</th><th className="p-3">Student ID</th><th className="p-3">Email</th><th className="p-3">College</th><th className="p-3">Program</th><th className="p-3">Year</th><th>Campus verification</th><th className="p-2">Actions</th></tr></thead>
           <tbody>{filtered.map(student => <tr key={student.id} className="border-b last:border-0"><td className="p-3">{student.name}</td><td className="p-3">{student.studentId || '—'}</td><td className="p-3">{student.email}</td><td className="p-3">{student.department || '—'}</td><td className="p-3">{student.program || '—'}</td><td className="p-3">{student.yearLevel || '—'}</td><td className="space-x-2">
             {student.registrationProof && !student.verifiedStudentId && <span className="text-sm font-medium text-amber-800">Pending review</span>}
             {student.registrationProof && <Button variant="outline" size="sm" onClick={() => openReview(student)}>Review COR</Button>}
             {student.verifiedStudentId && <Button variant="ghost" size="sm" disabled={savingReview} onClick={() => review(student, false)}>Revoke approval</Button>}
             {!student.registrationProof && !student.verifiedStudentId && <span className="text-sm text-slate-500">Awaiting COR</span>}
-          </td></tr>)}</tbody>
+          </td><td className="p-2"><Button variant="ghost" size="sm" className="text-red-700 hover:text-red-800" disabled={deletingId !== null} aria-label={`Delete student ${student.name}`} onClick={() => deleteStudent(student)}>
+            <Trash2 className="size-4" />{deletingId === student.id ? 'Deleting...' : 'Delete'}
+          </Button></td></tr>)}</tbody>
         </table></div>}
     </CardContent></Card>
     <Button variant="outline" onClick={() => setRefresh(value => value + 1)}>Refresh students</Button>
