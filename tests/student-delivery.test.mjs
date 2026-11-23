@@ -36,6 +36,35 @@ function loadTs(file, dependencies) {
   return exports
 }
 
+test('inbox open rate counts each delivered notice once and distinguishes zero opens from no deliveries', async () => {
+  const notices = [
+    { channel: 'IN_APP', status: 'SENT', readAt: null },
+    { channel: 'IN_APP', status: 'DELIVERED', readAt: null },
+    { channel: 'IN_APP', status: 'SENT', readAt: null },
+    { channel: 'IN_APP', status: 'FAILED', readAt: null },
+    { channel: 'PUSH', status: 'SENT', readAt: new Date() },
+  ]
+  const empty = { count: async () => 0, findMany: async () => [], groupBy: async () => [] }
+  const { GET } = loadTs('src/app/api/analytics/route.ts', {
+    'next/server': { NextResponse: Response },
+    '@/lib/auth': { getAuthUser: async () => ({ role: 'ADMIN' }) },
+    '@/lib/db': { db: {
+      announcement: empty, user: empty, announcementView: empty, feedback: empty, category: empty,
+      notification: { aggregate: async ({ where, _count }) => {
+        assert.ok(_count._all && _count.readAt)
+        const delivered = notices.filter(n => n.channel === where.channel && where.status.in.includes(n.status))
+        return { _count: { _all: delivered.length, readAt: delivered.filter(n => n.readAt).length } }
+      } },
+    } },
+  })
+  const metric = async () => (await (await GET()).json()).summary.notificationOpens
+  assert.deepEqual(await metric(), { delivered: 3, opened: 0, percent: 0 })
+  notices[1].readAt = new Date()
+  assert.deepEqual(await metric(), { delivered: 3, opened: 1, percent: 33.3 })
+  notices.length = 0
+  assert.deepEqual(await metric(), { delivered: 0, opened: 0, percent: null })
+})
+
 test('only admins can delete accounts and only students can be targeted', async () => {
   const roles = new Map([[1, 'STUDENT'], [2, 'STUDENT'], [3, 'ADMIN'], [4, 'SUPER_ADMIN'], [5, 'OFFICE']])
   let actor = null

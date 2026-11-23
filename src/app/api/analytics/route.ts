@@ -25,6 +25,7 @@ export async function GET() {
     topAnnouncementsByViews,
     categoryDistribution,
     feedbackTrend,
+    notificationCounts,
   ] = await Promise.all([
     db.announcement.count(),
     db.announcement.count({ where: { status: 'PUBLISHED' } }),
@@ -54,6 +55,10 @@ export async function GET() {
     db.feedback.findMany({
       where: { createdAt: { gte: start } },
       select: { createdAt: true },
+    }),
+    db.notification.aggregate({
+      where: { channel: 'IN_APP', status: { in: ['SENT', 'DELIVERED'] } },
+      _count: { _all: true, readAt: true },
     }),
   ])
 
@@ -91,6 +96,13 @@ export async function GET() {
       totalFeedbacks,
       totalComments,
       totalReactions,
+      notificationOpens: {
+        delivered: notificationCounts._count._all,
+        opened: notificationCounts._count.readAt,
+        percent: notificationCounts._count._all
+          ? Math.round(notificationCounts._count.readAt * 1000 / notificationCounts._count._all) / 10
+          : null,
+      },
     },
     recentAnnouncements,
     feedbackBySentiment,
