@@ -5,8 +5,7 @@ import { getAuthUser } from '@/lib/auth'
 import { writeFile, mkdir } from 'fs/promises'
 import { existsSync } from 'fs'
 import path from 'path'
-import { PDFParse } from 'pdf-parse'
-import mammoth from 'mammoth'
+import { extractMemo } from '@/lib/memo-extraction'
 import sharp from 'sharp'
 import { imagesToPdf } from '@/lib/image-pdf.mjs'
 import { randomUUID } from 'crypto'
@@ -71,9 +70,16 @@ export async function POST(req: Request) {
       await mkdir(uploadDir, { recursive: true })
       const name = `${file.name.replace(/\.[^.]+$/, '')}-memo.pdf`
       const safeName = `${randomUUID()}-memo.pdf`
-      await writeFile(path.join(/* turbopackIgnore: true */ uploadDir, safeName), imagesToPdf(images))
+      const pdf = imagesToPdf(images)
+      let extractionWarning: string | null = null
+      if (!extractedText) {
+        const result = await extractMemo(pdf, 'pdf').catch(() => ({ text: null, warning: 'Could not read these images. Enter the memo text manually.' }))
+        extractedText = result.text
+        extractionWarning = result.warning
+      }
+      await writeFile(path.join(/* turbopackIgnore: true */ uploadDir, safeName), pdf)
       const document = await db.document.create({ data: { fileName: name, fileUrl: `/uploads/${safeName}`, fileType: 'pdf', extractedText, uploadedById: user.id } })
-      return NextResponse.json({ document, extractionWarning: extractedText ? null : 'Images require text to be entered manually.' }, { status: 201 })
+      return NextResponse.json({ document, extractionWarning }, { status: 201 })
     }
 
     if (file.size > 10 * 1024 * 1024) {
@@ -97,16 +103,9 @@ export async function POST(req: Request) {
     let extractionWarning: string | null = null
     if (!extractedText) {
       try {
-        if (fileType === 'pdf') {
-          const parser = new PDFParse({ data: buffer })
-          try { extractedText = (await parser.getText()).text.trim() || null }
-          finally { await parser.destroy() }
-        } else if (fileType === 'docx') {
-          extractedText = (await mammoth.extractRawText({ buffer })).value.trim() || null
-        } else if (fileType === 'txt') {
-          extractedText = buffer.toString('utf8').trim() || null
-        }
-        if (!extractedText) extractionWarning = 'No text could be extracted. Paste the content manually; images and scanned PDFs require OCR.'
+        const result = await extractMemo(buffer, fileType)
+        extractedText = result.text
+        extractionWarning = result.warning
       } catch {
         extractionWarning = 'Could not extract text from this file. Paste the content manually or try another file.'
       }

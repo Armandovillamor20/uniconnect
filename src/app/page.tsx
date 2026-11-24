@@ -20,6 +20,7 @@ import { Label as LabelChip } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { toast } from 'sonner'
+import { memoTitle } from '@/lib/memo-title'
 import { colleges } from '@/lib/colleges'
 import {
   Megaphone, LayoutDashboard, FileText, Users, MessageSquare,
@@ -933,7 +934,8 @@ function AnnouncementForm({ token, categories, documents, editing, user, onClose
   const [status, setStatus] = useState(editing?.status || 'DRAFT')
   const [targetPrograms, setTargetPrograms] = useState(editing?.targetPrograms || '')
   const [targetYearLevels, setTargetYearLevels] = useState(editing?.targetYearLevels || '')
-  const [targetDepartments, setTargetDepartments] = useState(editing?.targetDepartments || '')
+  const [selectedColleges, setSelectedColleges] = useState<string[]>((editing?.targetDepartments || '').split(',').map((v: string) => v.trim()).filter(Boolean))
+  const targetDepartments = selectedColleges.join(',')
   const [publishingOffice, setPublishingOffice] = useState(editing?.publishingOffice || user.officeName || user.name)
   const [documentId, setDocumentId] = useState(String(editing?.documentId || ''))
   const [availableDocuments, setAvailableDocuments] = useState<any[]>(documents)
@@ -951,13 +953,35 @@ function AnnouncementForm({ token, categories, documents, editing, user, onClose
   const [draftId, setDraftId] = useState<number | null>(editing?.id || null)
 
   const selectDocument = (document: any) => {
+    const text = document.extractedText?.trim() || ''
+    const nextTitle = memoTitle(text, document.fileName)
+    if ((title.trim() && title !== nextTitle || content.trim() && text && content !== text) &&
+        !window.confirm('Use the selected memo to replace the current announcement title and content?')) return false
     setDocumentId(String(document.id))
-    const suggestedTitle = document.fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim()
-    setTitle((current: string) => current.trim() ? current : suggestedTitle)
-    if (document.extractedText?.trim()) {
-      setContent((current: string) => current.trim() ? current : document.extractedText)
-      setAiPreview(null)
+    setTitle(nextTitle)
+    if (text) setContent(text)
+    setAiPreview(null)
+    return true
+  }
+
+  const selectFromLibrary = async (id: string) => {
+    const memo = availableDocuments.find(item => String(item.id) === id)
+    if (!memo) return
+    if (memo.extractedText?.replace(/^\s*--\s*\d+\s+of\s+\d+\s*--\s*$/gm, '').trim()) {
+      selectDocument(memo)
+      return
     }
+    setDocumentUploading(true)
+    try {
+      const result = await api('/api/documents/' + id, { method: 'POST' }, token)
+      const updated = { ...memo, extractedText: result.extractedText }
+      setAvailableDocuments(current => current.map(item => item.id === memo.id ? updated : item))
+      selectDocument(updated)
+      if (result.warning) toast.warning(result.warning)
+    } catch (error) {
+      selectDocument({ ...memo, extractedText: '' })
+      toast.warning(error instanceof Error ? error.message : 'Could not read the memo.')
+    } finally { setDocumentUploading(false) }
   }
 
   const uploadLinkedDocument = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -979,9 +1003,9 @@ function AnnouncementForm({ token, categories, documents, editing, user, onClose
         uploadedDocument,
         ...current.filter((document) => document.id !== uploadedDocument.id),
       ])
-      selectDocument(uploadedDocument)
+      if (!selectDocument(uploadedDocument)) return
       if (result.extractionWarning) {
-        toast.warning('Memo attached, but no text could be extracted. Enter or paste its text before generating a preview.', { duration: 10000 })
+        toast.warning(result.extractionWarning, { duration: 10000 })
       } else {
         toast.success('Memo attached. Review the title and content before publishing.')
       }
@@ -1093,21 +1117,21 @@ function AnnouncementForm({ token, categories, documents, editing, user, onClose
 
         <div className="space-y-6">
           <section className="space-y-4 rounded-xl border border-slate-200 p-4 sm:p-5">
-            <div><h3 className="font-semibold text-slate-900">1. Start with a memo <span className="font-normal text-slate-500">(optional)</span></h3><p className="mt-1 text-xs leading-5 text-slate-500">Choose a file or upload a memo. Its file name suggests a title, and readable text fills empty content. Uploading adds the file to the library immediately.</p></div>
+            <div><h3 className="font-semibold text-slate-900">1. Start with a memo <span className="font-normal text-slate-500">(optional)</span></h3><p className="mt-1 text-xs leading-5 text-slate-500">Choose a file or upload a memo. Its subject or heading fills the title, and the extracted memo text fills the announcement content. Uploading adds the file to the library immediately.</p></div>
             <div className="space-y-2">
               <Label htmlFor="linked-document">Document library</Label>
-              <Select value={documentId} onValueChange={value => { const document = availableDocuments.find(item => String(item.id) === value); if (document) selectDocument(document) }}><SelectTrigger id="linked-document" className="w-full min-w-0 [&>span]:truncate"><SelectValue placeholder="No document selected" /></SelectTrigger><SelectContent>{availableDocuments.map((document: any) => <SelectItem key={document.id} value={String(document.id)}>{document.fileName}</SelectItem>)}</SelectContent></Select>
+              <Select disabled={documentUploading} value={documentId} onValueChange={selectFromLibrary}><SelectTrigger id="linked-document" className="w-full min-w-0 [&>span]:truncate"><SelectValue placeholder="No document selected" /></SelectTrigger><SelectContent>{availableDocuments.map((document: any) => <SelectItem key={document.id} value={String(document.id)}>{document.fileName}</SelectItem>)}</SelectContent></Select>
               {documentId && <div className="flex flex-wrap gap-2 pt-1">
                 <Button type="button" size="sm" variant="outline" onClick={() => setDocumentId('')}>Remove attachment</Button>
                 {availableDocuments.find(document => String(document.id) === documentId)?.extractedText && <Button type="button" size="sm" variant="outline" onClick={() => {
-                  if (content.trim() && !window.confirm('Replace the announcement content with this document?s text?')) return
+                  if (content.trim() && !window.confirm('Replace the announcement content with the selected memo text?')) return
                   setContent(availableDocuments.find(document => String(document.id) === documentId).extractedText); setAiPreview(null)
                 }}>Use document text as content</Button>}
               </div>}
             </div>
             <div className="space-y-2"><Label htmlFor="announcement-document-upload">Or upload a new file</Label>
               <Input id="announcement-document-upload" type="file" multiple accept=".pdf,.docx,.txt,.jpg,.jpeg,.png,.webp" disabled={documentUploading} onChange={uploadLinkedDocument} className="h-auto min-h-10 py-2" />
-              <p className="text-xs leading-5 text-slate-500">{documentUploading ? 'Uploading file...' : 'Select one document or up to 20 JPEG, PNG or WebP images. Multiple images become one PDF, in selection order. Maximum 10 MB per file and 50 MB total. Enter image text manually.'}</p>
+              <p className="text-xs leading-5 text-slate-500">{documentUploading ? 'Reading memo...' : 'Select one document or up to 20 JPEG, PNG or WebP images. Multiple images become one PDF, in selection order. Maximum 10 MB per file and 50 MB total. Scans and photos use text recognition. Check names and dates before publishing.'}</p>
             </div>
           </section>
 
@@ -1115,11 +1139,11 @@ function AnnouncementForm({ token, categories, documents, editing, user, onClose
             <div><h3 className="font-semibold text-slate-900">2. Review announcement details</h3><p className="mt-1 text-xs text-slate-500">A memo can fill these fields. Review and edit them before publishing.</p></div>
             <div className="space-y-2">
               <Label htmlFor="title">Title <span className="text-red-600">*</span></Label>
-              <Input id="title" value={title} onChange={e => { setTitle(e.target.value); setAiPreview(null) }} placeholder="e.g. Enrollment schedule for second semester" />
+              <Input id="title" disabled={documentUploading} value={title} onChange={e => { setTitle(e.target.value); setAiPreview(null) }} placeholder="e.g. Enrollment schedule for second semester" />
             </div>
             <div className="space-y-2">
               <Label htmlFor="content">Announcement content <span className="text-red-600">*</span></Label>
-              <Textarea id="content" value={content} onChange={e => { setContent(e.target.value); setAiPreview(null) }} rows={5} placeholder="Write or paste the full announcement here." />
+              <Textarea id="content" disabled={documentUploading} value={content} onChange={e => { setContent(e.target.value); setAiPreview(null) }} rows={5} placeholder="Write or paste the full announcement here." />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2"><Label htmlFor="announcement-category">Category (optional)</Label>
@@ -1130,13 +1154,15 @@ function AnnouncementForm({ token, categories, documents, editing, user, onClose
           </section>
 
           <section className="space-y-4 rounded-xl border border-slate-200 p-4 sm:p-5">
-            <div><h3 className="font-semibold text-slate-900">3. Choose your audience</h3><p className="mt-1 text-xs leading-5 text-slate-500">Leave all fields blank to reach all students. If you fill in more than one field, students must match each filled field.</p></div>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="space-y-2"><Label htmlFor="target-programs">Programs</Label><Input id="target-programs" value={targetPrograms} onChange={e => setTargetPrograms(e.target.value)} placeholder="e.g. BSCS, BSIT" /></div>
-              <div className="space-y-2"><Label htmlFor="target-years">Year levels</Label><Input id="target-years" value={targetYearLevels} onChange={e => setTargetYearLevels(e.target.value)} placeholder="e.g. 1st Year, 2nd Year" /></div>
-              <div className="space-y-2"><Label htmlFor="target-departments">Departments</Label><Input id="target-departments" value={targetDepartments} onChange={e => setTargetDepartments(e.target.value)} placeholder="Enter departments" /></div>
-            </div>
-            <p className="text-xs text-slate-500">Separate multiple values with commas. Use the same names as student profiles.</p>
+            <div><h3 className="font-semibold text-slate-900">3. Choose your audience</h3><p className="mt-1 text-xs leading-5 text-slate-500">Select the colleges that should receive this memo. Leave colleges blank for all colleges. A year level narrows the audience further.</p></div>
+            <fieldset className="space-y-2"><legend className="mb-2 text-sm font-medium">Colleges</legend>
+              {[...new Set([...colleges, ...selectedColleges])].map(college => <label key={college} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={selectedColleges.includes(college)} onChange={() => setSelectedColleges(previous => previous.includes(college) ? previous.filter(item => item !== college) : [...previous, college])} />
+                {college}
+              </label>)}
+            </fieldset>
+            <div className="space-y-2"><Label htmlFor="target-years">Year levels (optional)</Label><Input id="target-years" value={targetYearLevels} onChange={e => setTargetYearLevels(e.target.value)} placeholder="e.g. 1st Year, 2nd Year" /></div>
+            {editing?.targetPrograms && <div className="space-y-2"><Label htmlFor="legacy-programs">Existing program restriction</Label><Input id="legacy-programs" value={targetPrograms} onChange={e => setTargetPrograms(e.target.value)} /><p className="text-xs text-slate-500">Clear this field to remove the previous program restriction.</p></div>}
           </section>
 
           <section className="space-y-4 rounded-xl border border-slate-200 p-4 sm:p-5">
@@ -1243,7 +1269,7 @@ function DocumentsTab({ token }: { token: string }) {
                 {files.length > 1 && <ol className="list-inside list-decimal text-xs text-slate-600">{files.map((file, index) => <li key={`${file.name}-${index}`}>{file.name}</li>)}</ol>}
               </div>
               <div className="rounded-xl bg-[#f6f7ff] p-4 text-sm leading-6 text-slate-600">
-                UniConnect attempts to extract text automatically for UniBot. Paste the text manually for images and scanned PDFs.
+                UniConnect attempts to extract text automatically for UniBot. Scanned PDFs and photos use text recognition.
               </div>
               <details className="group">
                 <summary className="cursor-pointer text-sm font-semibold text-[#1c0ed7]">Add document text manually <span className="font-normal text-slate-500">(optional)</span></summary>

@@ -1,12 +1,36 @@
 import { privateUploadDir } from '@/lib/upload-storage'
 import { parseId } from '@/lib/ids'
 import { NextResponse } from 'next/server'
-import { unlink } from 'fs/promises'
+import { readFile, unlink } from 'fs/promises'
+import { extractMemo } from '@/lib/memo-extraction'
 import path from 'path'
 import { db } from '@/lib/db'
 import { getAuthUser } from '@/lib/auth'
 
 export const runtime = 'nodejs'
+
+// Older library uploads may predate text recognition.
+export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const user = await getAuthUser()
+  if (!user || !['SUPER_ADMIN', 'ADMIN', 'OFFICE'].includes(user.role)) return NextResponse.json({ error: 'Staff access required' }, { status: 403 })
+  const id = parseId((await params).id)
+  if (id === null) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
+  const document = await db.document.findUnique({ where: { id } })
+  if (!document) return NextResponse.json({ error: 'Document not found' }, { status: 404 })
+  const filename = /^\/uploads\/([\w.-]+)$/.exec(document.fileUrl)?.[1]
+  if (!filename || filename === '.' || filename === '..') return NextResponse.json({ error: 'File unavailable' }, { status: 404 })
+  for (const root of [privateUploadDir(), path.join(process.cwd(), 'public', 'uploads')]) {
+    try {
+      const buffer = await readFile(path.join(/* turbopackIgnore: true */ root, filename))
+      const result = await extractMemo(buffer, document.fileType)
+      if (result.text) await db.document.update({ where: { id }, data: { extractedText: result.text } })
+      return NextResponse.json({ extractedText: result.text, warning: result.warning })
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return NextResponse.json({ error: 'Could not read the stored memo. Enter its text manually.' }, { status: 422 })
+    }
+  }
+  return NextResponse.json({ error: 'The stored file is unavailable. Upload the original memo again.' }, { status: 404 })
+}
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getAuthUser()

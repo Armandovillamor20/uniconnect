@@ -1,7 +1,19 @@
 import type { NextConfig } from "next";
 
+const memoOcrFiles = [
+  "./node_modules/@tesseract.js-data/eng/4.0.0_best_int/*.gz",
+  "./node_modules/tesseract.js/src/**/*",
+  "./node_modules/tesseract.js-core/*lstm*",
+  "./node_modules/{bmp-js,wasm-feature-detect,regenerator-runtime,is-url}/**/*",
+];
+
 const nextConfig: NextConfig = {
   output: "standalone",
+  serverExternalPackages: ["tesseract.js", "@tesseract.js-data/eng"],
+  outputFileTracingIncludes: {
+    "/api/documents": memoOcrFiles,
+    "/api/documents/**": memoOcrFiles,
+  },
   experimental: { agentUpgrade: "security" },
   typescript: {
     ignoreBuildErrors: true,
