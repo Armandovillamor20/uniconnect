@@ -54,6 +54,10 @@ export async function POST(req: Request) {
       )
     }
 
+    if (!user.isActive) {
+      return NextResponse.json({ error: 'Your account is inactive. Contact an administrator to reactivate it.' }, { status: 403, headers })
+    }
+
     if (!user.passwordHash.startsWith('scrypt:')) {
       await db.user.updateMany({ where: { id: user.id, passwordHash: user.passwordHash }, data: { passwordHash: await hashPassword(password) } })
     }

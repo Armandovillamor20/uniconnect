@@ -8,7 +8,7 @@ export async function GET() {
   try {
     const students = await db.user.findMany({
       where: { role: 'STUDENT' },
-      select: { id: true, name: true, email: true, studentId: true, verifiedStudentId: true, department: true, program: true, yearLevel: true, registrationProof: { select: { revision: true } } },
+      select: { isActive: true, id: true, name: true, email: true, studentId: true, verifiedStudentId: true, department: true, program: true, yearLevel: true, registrationProof: { select: { revision: true } } },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     })
     return NextResponse.json({ students })

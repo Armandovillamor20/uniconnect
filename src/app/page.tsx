@@ -34,6 +34,7 @@ interface User {
   program?: string | null; yearLevel?: string | null
   department?: string | null; officeName?: string | null
   registrationProof?: { revision: string } | null
+  isActive?: boolean
   verifiedStudentId?: string | null
   studentId?: string | null
 }
@@ -369,7 +370,7 @@ function StudentsTab({ token }: { token: string }) {
   const [photoError, setPhotoError] = useState('')
   const [photoReady, setPhotoReady] = useState(false)
   const [savingReview, setSavingReview] = useState(false)
-  const [deletingId, setDeletingId] = useState<number | null>(null)
+  const [updatingId, setUpdatingId] = useState<number | null>(null)
   const [refresh, setRefresh] = useState(0)
 
   useEffect(() => {
@@ -408,16 +409,19 @@ function StudentsTab({ token }: { token: string }) {
   }
 
   const query = search.trim().toLowerCase()
-  async function deleteStudent(student: User) {
-    if (!window.confirm(`Permanently delete ${student.name} (${student.email})? This removes their account, COR photo, feedback, announcement views, notifications, and FAQ history. This cannot be undone.`)) return
-    setDeletingId(student.id)
+  async function changeStatus(student: User) {
+    const isActive = !student.isActive
+    if (!isActive && !window.confirm(`Deactivate ${student.name} (${student.email})? This ends their sessions and blocks sign-in until an administrator reactivates the account.`)) return
+    setUpdatingId(student.id)
     try {
-      await api('/api/admin/students/' + student.id, { method: 'DELETE' }, token)
-      setStudents(previous => previous.filter(account => account.id !== student.id))
+      const result = await api('/api/admin/students/' + student.id, {
+        method: 'PATCH', body: JSON.stringify({ isActive }),
+      }, token)
+      setStudents(previous => previous.map(account => account.id === student.id ? { ...account, isActive: result.isActive } : account))
       setRefresh(value => value + 1)
-      toast.success('Student account deleted')
-    } catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to delete student account') }
-    finally { setDeletingId(null) }
+      toast.success(isActive ? 'Student account reactivated' : 'Student account deactivated')
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Unable to update student status') }
+    finally { setUpdatingId(null) }
   }
   async function review(student: User, approve: boolean) {
     setSavingReview(true)
@@ -440,14 +444,15 @@ function StudentsTab({ token }: { token: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3"><Input aria-label="Search students" placeholder="Search by name, ID, email or program" value={search} onChange={e => setSearch(e.target.value)} className="max-w-md" />{!loading && !error && <span className="text-xs text-slate-500">{filtered.length} of {students.length} students</span>}</div>
       {loading ? <p>Loading students...</p> : error ? <p role="alert" className="text-red-600">{error}</p> : filtered.length === 0 ? <p className="text-slate-500">{query ? 'No students match your search.' : 'No students have registered yet.'}</p> :
         <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-sm text-left">
-          <thead><tr className="border-b text-slate-500"><th className="p-3">Name</th><th className="p-3">Student ID</th><th className="p-3">Email</th><th className="p-3">College</th><th className="p-3">Program</th><th className="p-3">Year</th><th>Campus verification</th><th className="p-2">Actions</th></tr></thead>
+          <thead><tr className="border-b text-slate-500"><th className="p-3">Name</th><th className="p-3">Student ID</th><th className="p-3">Email</th><th className="p-3">College</th><th className="p-3">Program</th><th className="p-3">Year</th><th>Campus verification</th><th className="p-2">Account status</th><th className="p-2">Actions</th></tr></thead>
           <tbody>{filtered.map(student => <tr key={student.id} className="border-b last:border-0"><td className="p-3">{student.name}</td><td className="p-3">{student.studentId || '—'}</td><td className="p-3">{student.email}</td><td className="p-3">{student.department || '—'}</td><td className="p-3">{student.program || '—'}</td><td className="p-3">{student.yearLevel || '—'}</td><td className="space-x-2">
             {student.registrationProof && !student.verifiedStudentId && <span className="text-sm font-medium text-amber-800">Pending review</span>}
             {student.registrationProof && <Button variant="outline" size="sm" onClick={() => openReview(student)}>Review COR</Button>}
             {student.verifiedStudentId && <Button variant="ghost" size="sm" disabled={savingReview} onClick={() => review(student, false)}>Revoke approval</Button>}
             {!student.registrationProof && !student.verifiedStudentId && <span className="text-sm text-slate-500">Awaiting COR</span>}
-          </td><td className="p-2"><Button variant="ghost" size="sm" className="text-red-700 hover:text-red-800" disabled={deletingId !== null} aria-label={`Delete student ${student.name}`} onClick={() => deleteStudent(student)}>
-            <Trash2 className="size-4" />{deletingId === student.id ? 'Deleting...' : 'Delete'}
+          </td><td className="p-2"><Badge variant={student.isActive ? 'secondary' : 'outline'}>{student.isActive ? 'Active' : 'Inactive'}</Badge></td>
+          <td className="p-2"><Button variant="outline" size="sm" disabled={updatingId !== null} onClick={() => changeStatus(student)}>
+            {updatingId === student.id ? 'Saving...' : student.isActive ? 'Deactivate' : 'Reactivate'}
           </Button></td></tr>)}</tbody>
         </table></div>}
     </CardContent></Card>

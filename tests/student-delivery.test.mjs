@@ -65,26 +65,38 @@ test('inbox open rate counts each delivered notice once and distinguishes zero o
   assert.deepEqual(await metric(), { delivered: 0, opened: 0, percent: null })
 })
 
-test('only admins can delete accounts and only students can be targeted', async () => {
-  const roles = new Map([[1, 'STUDENT'], [2, 'STUDENT'], [3, 'ADMIN'], [4, 'SUPER_ADMIN'], [5, 'OFFICE']])
+test('staff can change student status without deleting accounts or revoking sessions twice on retry', async () => {
   let actor = null
+  const student = { id: 1, role: 'STUDENT', isActive: true, sessionVersion: 0 }
+  const matches = where => Object.entries(where).every(([key, value]) => student[key] === value)
   const route = loadTs('src/app/api/admin/students/[id]/route.ts', {
     '@/lib/auth': { getAuthUser: async () => actor },
     '@/lib/ids': await import('../src/lib/ids.ts'),
-    '@/lib/db': { db: { user: { deleteMany: async ({ where }) => {
-      assert.equal(where.role, 'STUDENT')
-      return { count: roles.get(where.id) === where.role && roles.delete(where.id) ? 1 : 0 }
-    } } } },
+    '@/lib/db': { db: { user: {
+      findFirst: async ({ where }) => matches(where) ? student : null,
+      updateMany: async ({ where, data }) => {
+        assert.equal(where.role, 'STUDENT')
+        if (!matches(where)) return { count: 0 }
+        student.isActive = data.isActive
+        student.sessionVersion += data.sessionVersion.increment
+        return { count: 1 }
+      },
+    } } },
   })
-  const remove = id => route.DELETE(null, { params: Promise.resolve({ id }) })
-  for (actor of [null, { role: 'OFFICE' }, { role: 'STUDENT' }]) assert.equal((await remove('1')).status, 403)
+  const set = (id, isActive) => route.PATCH({ json: async () => ({ isActive }) }, { params: Promise.resolve({ id }) })
+  assert.equal(route.DELETE, undefined)
+  for (actor of [null, { role: 'OFFICE' }, { role: 'STUDENT' }]) assert.equal((await set('1', false)).status, 403)
   actor = { role: 'ADMIN' }
-  assert.equal((await remove('invalid')).status, 400)
-  for (const id of ['3', '4', '5']) assert.equal((await remove(id)).status, 404)
-  assert.equal((await remove('1')).status, 204)
-  assert.equal((await remove('1')).status, 404)
+  assert.equal((await set('1', 'false')).status, 400)
+  assert.equal((await set('2', false)).status, 404)
+  assert.equal((await set('1', false)).status, 200)
+  assert.equal((await set('1', false)).status, 200)
+  assert.equal(student.isActive, false)
+  assert.equal(student.sessionVersion, 1)
   actor = { role: 'SUPER_ADMIN' }
-  assert.equal((await remove('2')).status, 204)
+  assert.equal((await set('1', true)).status, 200)
+  assert.equal(student.isActive, true)
+  assert.equal(student.sessionVersion, 2)
 })
 
 test('every COR revision waits for an administrator to approve it', async () => {
@@ -127,7 +139,7 @@ test('every COR revision waits for an administrator to approve it', async () => 
 test('password upgrades and session expiry and revocation work for existing accounts', async () => {
   const crypto = require('node:crypto')
   let header = ''
-  const account = { id: 12, role: 'STUDENT', sessionVersion: 0 }
+  const account = { id: 12, role: 'STUDENT', sessionVersion: 0, isActive: true }
   const auth = loadTs('src/lib/auth.ts', {
     './ids': await import('../src/lib/ids.ts'),
     './db': { db: { user: { findUnique: async () => account } } },
@@ -142,6 +154,9 @@ test('password upgrades and session expiry and revocation work for existing acco
   assert.equal(await auth.verifyPassword('incorrect', hash), false)
   header = 'Bearer ' + auth.generateToken(12, 0)
   assert.equal((await auth.getAuthUser()).id, 12)
+  account.isActive = false
+  assert.equal(await auth.getAuthUser(), null)
+  account.isActive = true
   account.sessionVersion++
   assert.equal(await auth.getAuthUser(), null)
   const clock = Date.now

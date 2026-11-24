@@ -67,7 +67,7 @@ export async function getAuthUser(): Promise<AuthUser | null> {
     const userId = parseId(rawId)
     if (userId === null) return null
     const user = await db.user.findUnique({ where: { id: userId } })
-    if (!user || String(user.sessionVersion) !== version) return null
+    if (!user || !user.isActive || String(user.sessionVersion) !== version) return null
     return {
       id: user.id,
       studentId: user.studentId,

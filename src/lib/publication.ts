@@ -9,7 +9,7 @@ export async function publish(tx: Prisma.TransactionClient, id: number) {
   })
   if (!claim.count) return
   const announcement = await tx.announcement.findUniqueOrThrow({ where: { id } })
-  const students = await tx.user.findMany({ where: { role: 'STUDENT' }, select: {
+  const students = await tx.user.findMany({ where: { role: 'STUDENT', isActive: true }, select: {
     id: true, role: true, verifiedStudentId: true, program: true, department: true, yearLevel: true,
   } })
   const recipients = students.filter(student => matchesAudience(announcement, { ...student, verified: !!student.verifiedStudentId }))
