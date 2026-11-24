@@ -1,4 +1,4 @@
-import { publish } from '@/lib/publication'
+import { publish, publicationTransactionOptions } from '@/lib/publication'
 import { canRead } from '@/lib/audience'
 import { parseId } from '@/lib/ids'
 import { NextResponse } from 'next/server'
@@ -114,7 +114,7 @@ export async function PATCH(
     if (!changed.count) return null
     if (status === 'PUBLISHED') await publish(tx, id)
     return tx.announcement.findUniqueOrThrow({ where: { id }, include: { category: true, document: true } })
-  })
+  }, publicationTransactionOptions)
   if (!updated) return NextResponse.json({ error: 'Announcement changed. Refresh and try again.' }, { status: 409 })
   return NextResponse.json({ announcement: updated })
 }

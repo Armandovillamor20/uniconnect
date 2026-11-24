@@ -1,4 +1,4 @@
-import { publish } from '@/lib/publication'
+import { publish, publicationTransactionOptions } from '@/lib/publication'
 import { canRead } from '@/lib/audience'
 import { parseId } from '@/lib/ids'
 
@@ -269,7 +269,7 @@ export async function POST(req: Request) {
       })
       if (status === 'PUBLISHED') await publish(tx, created.id)
       return tx.announcement.findUniqueOrThrow({ where: { id: created.id }, include: { category: true, document: true } })
-    })
+    }, publicationTransactionOptions)
 
     return NextResponse.json(
       { announcement },
