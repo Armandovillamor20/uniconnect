@@ -1342,6 +1342,70 @@ function NotificationOpenRate({ metric }: { metric: { opened: number; delivered:
   </Card>
 }
 
+type MemoScore = {
+  id: number; title: string; summary: string; version: string; reference: string
+  stale: boolean; edits: number | null; words: number | null
+}
+type SummaryScores = {items: MemoScore[]; edits: number; words: number; reviewed: number}
+function SummaryWordErrorRate({ token }: { token: string }) {
+  const [scores, setScores] = useState<SummaryScores | null>(null)
+  const [selected, setSelected] = useState('')
+  const [reference, setReference] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const path = '/api/analytics/summary-wer'
+  useEffect(() => {
+    const controller = new AbortController()
+    api(path, {signal: controller.signal}, token).then(setScores).catch(e => {
+      if (!controller.signal.aborted) setError(e.message)
+    })
+    return () => controller.abort()
+  }, [token])
+  const memo = scores?.items.find(m => String(m.id) === selected)
+  const percentage = (edits: number, words: number) => (100 * edits / words).toFixed(1) + '%'
+  async function save() {
+    if (!memo) return
+    setBusy(true)
+    setError('')
+    try {
+      await api(path, {method: 'PUT', body: JSON.stringify({id: memo.id, version: memo.version, previous: memo.reference, reference})}, token)
+      const updated: SummaryScores = await api(path, {}, token)
+      setScores(updated)
+      setReference(updated.items.find(m => m.id === memo.id)?.reference ?? '')
+      toast.success('Summary review saved')
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not save review') }
+    finally { setBusy(false) }
+  }
+  return <Card>
+    <CardHeader><CardTitle className="text-base">Memo summary word error rate (WER)</CardTitle>
+      <CardDescription>Word edits per 100 reference words across reviewed summaries. A valid paraphrase can still score as an error. Case and punctuation are ignored when comparing words.</CardDescription>
+    </CardHeader>
+    <CardContent className="space-y-3">
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {!scores && !error && <p>Loading summary reviews…</p>}
+      {scores && <>
+        <p><strong>{scores.words ? percentage(scores.edits, scores.words) : 'No scored summaries yet'}</strong>
+          {' · '}{scores.reviewed} of {scores.items.length} memo summaries reviewed</p>
+        {scores.words > 0 && <p className="text-sm">{scores.edits} word edits across {scores.words} reference words</p>}
+        {scores.items.length > 0 && <><Label htmlFor="wer-memo">Memo to review</Label>
+          <select id="wer-memo" className="block w-full rounded-md border p-2" value={selected} disabled={busy}
+            onChange={e => {setSelected(e.target.value); setReference(scores.items.find(m => String(m.id) === e.target.value)?.reference ?? ''); setError('')}}>
+            <option value="">Choose a memo</option>{scores.items.map(m => <option key={m.id} value={m.id}>{m.title}</option>)}
+          </select></>}
+      </>}
+      {memo && <><p className="text-sm font-medium">AI-generated summary</p>
+        <p className="whitespace-pre-wrap text-sm">{memo.summary}</p>
+        <Label htmlFor="wer-reference">Human reference summary</Label>
+        <Textarea id="wer-reference" value={reference} disabled={busy} maxLength={12000}
+          placeholder="Enter an independently written summary of the source memo." onChange={e => setReference(e.target.value)} />
+        {memo.stale && <p className="text-sm">This memo or its AI summary changed. Check the reference and save it again to include this memo in the rate.</p>}
+        {memo.words != null && memo.edits != null && <p>Saved memo WER: {percentage(memo.edits, memo.words)} ({memo.edits} edits / {memo.words} reference words)</p>}
+        <Button onClick={save} disabled={busy || !reference.trim()}>{busy ? 'Saving…' : 'Save reference and score'}</Button>
+      </>}
+    </CardContent>
+  </Card>
+}
+
 function AnalyticsTab({ token }: { token: string }) {
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(true)
@@ -1366,6 +1430,8 @@ function AnalyticsTab({ token }: { token: string }) {
         <p className="text-sm text-slate-500">Track views, reactions, comments, and feedback trends across announcements</p>
       </div>
       <NotificationOpenRate metric={data.summary.notificationOpens} />
+
+      <SummaryWordErrorRate token={token} />
 
       <div className="grid md:grid-cols-2 gap-4">
         <Card>

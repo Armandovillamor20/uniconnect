@@ -92,6 +92,7 @@ model Announcement {
   category        Category? @relation(fields: [categoryId], references: [id])
   documentId      Int?  @unique
   document        Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  summaryReview   SummaryReview?
   // Engagement
   feedbacks       Feedback[]
   views           AnnouncementView[]
@@ -110,6 +111,16 @@ model Announcement {
 // =========================================================
 // DOCUMENTS (Official memos uploaded by admins)
 // =========================================================
+model SummaryReview {
+  announcementId Int @id
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  referenceText  String @db.Text
+  versionHash    String @db.Char(64)
+  edits          Int
+  referenceWords Int
+  @@map("summary_review")
+}
+
 model Document {
   id            Int   @id @default(autoincrement())
   fileName      String
