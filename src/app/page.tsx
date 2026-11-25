@@ -978,7 +978,6 @@ function AnnouncementForm({ token, categories, documents, editing, user, onClose
       selectDocument(updated)
       if (result.warning) toast.warning(result.warning)
     } catch (error) {
-      selectDocument({ ...memo, extractedText: '' })
       toast.warning(error instanceof Error ? error.message : 'Could not read the memo.')
     } finally { setDocumentUploading(false) }
   }
@@ -1119,7 +1118,16 @@ function AnnouncementForm({ token, categories, documents, editing, user, onClose
             <div><h3 className="font-semibold text-slate-900">1. Start with a memo <span className="font-normal text-slate-500">(optional)</span></h3><p className="mt-1 text-xs leading-5 text-slate-500">Choose a file or upload a memo. Its subject or heading fills the title, and the extracted memo text fills the announcement content. Uploading adds the file to the library immediately.</p></div>
             <div className="space-y-2">
               <Label htmlFor="linked-document">Document library</Label>
-              <Select disabled={documentUploading} value={documentId} onValueChange={selectFromLibrary}><SelectTrigger id="linked-document" className="w-full min-w-0 [&>span]:truncate"><SelectValue placeholder="No document selected" /></SelectTrigger><SelectContent>{availableDocuments.map((document: any) => <SelectItem key={document.id} value={String(document.id)}>{document.fileName}</SelectItem>)}</SelectContent></Select>
+              <Select disabled={documentUploading} value={documentId} onValueChange={selectFromLibrary}>
+                <SelectTrigger id="linked-document" className="w-full min-w-0 [&>span]:truncate"><SelectValue placeholder="No document selected" /></SelectTrigger>
+                <SelectContent>{availableDocuments.map(document => {
+                  const linkedElsewhere = document.announcement && String(document.id) !== String(editing?.documentId)
+                  const reason = document.available === false ? 'File unavailable' : linkedElsewhere ? 'Already attached' : ''
+                  return <SelectItem key={document.id} value={String(document.id)} disabled={Boolean(reason)}>
+                    {document.fileName}{reason && ' — ' + reason}
+                  </SelectItem>
+                })}</SelectContent>
+              </Select>
               {documentId && <div className="flex flex-wrap gap-2 pt-1">
                 <Button type="button" size="sm" variant="outline" onClick={() => setDocumentId('')}>Remove attachment</Button>
                 {availableDocuments.find(document => String(document.id) === documentId)?.extractedText && <Button type="button" size="sm" variant="outline" onClick={() => {

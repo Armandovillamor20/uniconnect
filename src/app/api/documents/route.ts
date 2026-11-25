@@ -1,4 +1,4 @@
-import { privateUploadDir } from '@/lib/upload-storage'
+import { hasStoredMemo, privateUploadDir } from '@/lib/upload-storage'
 import { NextResponse } from 'next/server'
 import { db } from '@/lib/db'
 import { getAuthUser } from '@/lib/auth'
@@ -23,10 +23,14 @@ export async function GET() {
     include: {
       uploadedBy: { select: { id: true, name: true, officeName: true } },
       announcement: { select: { title: true } },
+      backup: { select: { documentId: true } },
     },
     orderBy: { createdAt: 'desc' },
   })
-  return NextResponse.json({ documents })
+  const library = await Promise.all(documents.map(async ({backup, ...document}) => ({
+    ...document, available: Boolean(backup) || await hasStoredMemo(document.fileUrl),
+  })))
+  return NextResponse.json({ documents: library })
 }
 
 // POST upload a document (admin only)

@@ -1,9 +1,7 @@
-import { privateUploadDir } from '@/lib/upload-storage'
+import { readStoredMemo } from '@/lib/upload-storage'
 import { getAuthUser } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { canRead } from '@/lib/audience'
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
 
 export async function GET(_req: Request, { params }: { params: Promise<{ name: string }> }) {
   const user = await getAuthUser()
@@ -18,12 +16,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ name: s
     'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(document.fileName),
     'X-Content-Type-Options': 'nosniff',
   } })
-  for (const root of [privateUploadDir(), path.join(process.cwd(), 'public', 'uploads')]) {
-    try {
-      const bytes = await readFile(path.join(/* turbopackIgnore: true */ root, name))
-      return attachment(bytes)
-    } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error }
-  }
-  const backup = await db.documentBackup.findUnique({ where: { documentId: document.id }, select: {bytes: true} })
-  return backup ? attachment(backup.bytes) : new Response(null, { status: 404 })
+  const bytes = await readStoredMemo(document)
+  return bytes ? attachment(bytes) : new Response(null, { status: 404 })
 }

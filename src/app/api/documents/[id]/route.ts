@@ -1,7 +1,7 @@
-import { privateUploadDir } from '@/lib/upload-storage'
+import { privateUploadDir, readStoredMemo } from '@/lib/upload-storage'
 import { parseId } from '@/lib/ids'
 import { NextResponse } from 'next/server'
-import { readFile, unlink } from 'fs/promises'
+import { unlink } from 'fs/promises'
 import { extractMemo } from '@/lib/memo-extraction'
 import path from 'path'
 import { db } from '@/lib/db'
@@ -17,19 +17,13 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   if (id === null) return NextResponse.json({ error: 'Invalid ID' }, { status: 400 })
   const document = await db.document.findUnique({ where: { id } })
   if (!document) return NextResponse.json({ error: 'Document not found' }, { status: 404 })
-  const filename = /^\/uploads\/([\w.-]+)$/.exec(document.fileUrl)?.[1]
-  if (!filename || filename === '.' || filename === '..') return NextResponse.json({ error: 'File unavailable' }, { status: 404 })
-  for (const root of [privateUploadDir(), path.join(process.cwd(), 'public', 'uploads')]) {
-    try {
-      const buffer = await readFile(path.join(/* turbopackIgnore: true */ root, filename))
-      const result = await extractMemo(buffer, document.fileType)
-      if (result.text) await db.document.update({ where: { id }, data: { extractedText: result.text } })
-      return NextResponse.json({ extractedText: result.text, warning: result.warning })
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return NextResponse.json({ error: 'Could not read the stored memo. Enter its text manually.' }, { status: 422 })
-    }
-  }
-  return NextResponse.json({ error: 'The stored file is unavailable. Upload the original memo again.' }, { status: 404 })
+  const buffer = await readStoredMemo(document)
+  if (!buffer) return NextResponse.json({ error: 'The stored file is unavailable. Upload the original memo again.' }, { status: 404 })
+  const result = await extractMemo(buffer, document.fileType).catch(() => ({
+    text: null, warning: 'The memo is attached. Enter its text manually because text recognition failed.',
+  }))
+  if (result.text) await db.document.update({ where: { id }, data: { extractedText: result.text } })
+  return NextResponse.json({ extractedText: result.text, warning: result.warning })
 }
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
