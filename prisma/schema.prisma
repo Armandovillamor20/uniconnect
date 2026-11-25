@@ -123,7 +123,7 @@ model SummaryReview {
 
 model Document {
   id            Int   @id @default(autoincrement())
-  fileName      String
+  fileName      String @db.Text
   fileUrl       String   // local path under /public/uploads
   fileType      String   // pdf, docx, txt
   extractedText String? @db.LongText  // text extracted for AI processing & FAQ

@@ -120,7 +120,7 @@ export async function POST(req: Request) {
       await mkdir(uploadDir, { recursive: true })
     }
 
-    const safeName = `${randomUUID()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`
+    const safeName = `${randomUUID()}.${fileType}`
     const filePath = path.join(/* turbopackIgnore: true */ uploadDir, safeName)
     await writeFile(filePath, buffer)
 

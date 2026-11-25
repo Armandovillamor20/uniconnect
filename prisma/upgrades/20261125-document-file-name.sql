@@ -1,0 +1,1 @@
+ALTER TABLE `document` MODIFY COLUMN `fileName` TEXT NOT NULL;
