@@ -130,9 +130,18 @@ model Document {
   uploadedById  Int
   uploadedBy    User     @relation("UploadedBy", fields: [uploadedById], references: [id])
   announcement  Announcement?
+  backup        DocumentBackup?
   createdAt     DateTime @default(now())
 
   @@map("document")
+}
+
+model DocumentBackup {
+  documentId Int @id
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  bytes      Bytes @db.LongBlob
+
+  @@map("document_backup")
 }
 
 // =========================================================

@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS `document_backup` (
+  `documentId` INTEGER NOT NULL PRIMARY KEY,
+  `bytes` LONGBLOB NOT NULL,
+  FOREIGN KEY (`documentId`) REFERENCES `document`(`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
