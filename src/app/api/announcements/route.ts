@@ -91,7 +91,7 @@ export async function GET(req: Request) {
           },
           _count: {
             select: {
-              feedbacks: true,
+              feedbacks: { where: { type: 'COMMENT' } },
               views: true,
             },
           },
