@@ -13,11 +13,27 @@ test('campus-wide posts and targeted posts follow the student review policy', ()
   const reader = { role: 'STUDENT', program: ' bscs ', yearLevel: '2', department: 'CCS' }
   const targeted = { ...all, targetPrograms: 'BSCS,BSIT', targetYearLevels: '2', targetDepartments: 'CCS' }
   assert.ok(canRead(all, reader))
-  assert.equal(canRead(targeted, reader), false)
+  assert.ok(canRead(targeted, { ...reader, verified: false }))
+  assert.equal(canRead(targeted, { ...reader, verified: false, department: 'Other' }), false)
   assert.ok(canRead(targeted, { ...reader, verified: true }))
   assert.equal(canRead(targeted, { ...reader, verified: true, yearLevel: '3' }), false)
   assert.equal(canRead({ ...all, status: 'DRAFT' }, reader), false)
   assert.equal(canRead(null, reader), false)
+})
+
+test('unverified students can read feedback on a matching post but cannot comment or rate it', async () => {
+  const post = { status: 'PUBLISHED', targetDepartments: 'CITE', targetPrograms: null, targetYearLevels: null }
+  const route = loadTs('src/app/api/announcements/[id]/feedback/route.ts', {
+    'next/server': { NextResponse: Response }, '@/lib/audience': { canRead },
+    '@/lib/auth': { getAuthUser: async () => ({ role: 'STUDENT', verified: false, department: 'CITE' }) },
+    '@/lib/db': { db: { announcement: { findUnique: async () => post }, feedback: { findMany: async () => [] } } },
+    '@/lib/ids': await import('../src/lib/ids.ts'), '@/lib/ai': {}, '@/lib/moderation': {},
+  })
+  const params = { params: Promise.resolve({ id: '1' }) }
+  assert.equal((await route.GET(null, params)).status, 200)
+  for (const body of [{ type: 'COMMENT', comment: 'Thanks' }, { type: 'REACTION', reaction: '5' }]) {
+    assert.equal((await route.POST({ json: async () => body }, params)).status, 403)
+  }
 })
 
 test('retrieval finds a late deadline and rejects unrelated text', () => {
@@ -208,7 +224,7 @@ test('local MySQL publishes once, enforces targeting, tracks reads and counts a 
       await publication.publishDue()
       await publication.publishDue()
       database.announcement = tx.announcement
-      assert.equal((await tx.announcement.findUnique({ where: { id } })).audienceSize, 1)
+      assert.equal((await tx.announcement.findUnique({ where: { id } })).audienceSize, 2)
       const notices = (await (await inbox.GET()).json()).notifications
       assert.equal(notices.length, 1)
       assert.equal(notices[0].readAt, null)
@@ -245,16 +261,15 @@ test('local MySQL publishes once, enforces targeting, tracks reads and counts a 
         }
       }
       assert.equal((await feedbackRoute.GET(null, campusParams)).status, 200)
-      const hidden = await (await faq.POST(question)).json()
-      assert.ok(hidden.citations.every(c => c.announcementId !== id))
+      const visible = await (await faq.POST(question)).json()
+      assert.ok(visible.citations.some(c => c.announcementId === id))
       const fileRoute = loadTs('src/app/api/files/[name]/route.ts', { ...dependencies,
-        '@/lib/upload-storage': { privateUploadDir: () => '/fixture' },
-        'node:fs/promises': { readFile: async () => Buffer.from('test attachment') },
+        '@/lib/upload-storage': { readStoredMemo: async () => Buffer.from('test attachment') },
       })
       const fileArgs = { params: Promise.resolve({ name: tag }) }
-      assert.equal((await fileRoute.GET(null, fileArgs)).status, 404)
-      assert.equal((await view.POST(null, params)).status, 404)
-      assert.deepEqual((await (await inbox.GET()).json()).notifications, [])
+      assert.equal((await fileRoute.GET(null, fileArgs)).status, 200)
+      assert.equal((await view.POST(null, params)).status, 200)
+      assert.ok((await (await inbox.GET()).json()).notifications.some(n => n.announcementId === id))
       reader = { ...reader, role: 'ADMIN' }
       const review = loadTs('src/app/api/admin/students/route.ts', dependencies)
       await tx.user.update({ where: { id: pending.id }, data: { studentId: tag } })

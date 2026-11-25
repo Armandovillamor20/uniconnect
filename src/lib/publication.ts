@@ -15,9 +15,9 @@ export async function publish(tx: Prisma.TransactionClient, id: number) {
     title: true, targetPrograms: true, targetDepartments: true, targetYearLevels: true,
   } })
   const students = await tx.user.findMany({ where: { role: 'STUDENT', isActive: true }, select: {
-    id: true, role: true, verifiedStudentId: true, program: true, department: true, yearLevel: true,
+    id: true, role: true, program: true, department: true, yearLevel: true,
   } })
-  const recipients = students.filter(student => matchesAudience(announcement, { ...student, verified: !!student.verifiedStudentId }))
+  const recipients = students.filter(student => matchesAudience(announcement, student))
   if (recipients.length) await tx.notification.createMany({ data: recipients.map(student => ({
     announcementId: id, userId: student.id, channel: 'IN_APP', status: 'SENT',
     message: announcement.title, sentAt: publishedAt,

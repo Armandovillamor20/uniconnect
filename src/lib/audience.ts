@@ -7,7 +7,7 @@ type Reader = { role: string; verified?: boolean; program?: string | null; yearL
 
 export function matchesAudience(a: Audience, reader: Reader) {
   const pairs = [[a.targetPrograms, reader.program], [a.targetYearLevels, reader.yearLevel], [a.targetDepartments, reader.department]]
-  return pairs.every(([targets, value]) => !targets?.trim() || (reader.verified === true && !!value &&
+  return pairs.every(([targets, value]) => !targets?.trim() || (!!value &&
     targets.split(',').some(entry => entry.trim().toLowerCase() === value.trim().toLowerCase())))
 }
 
