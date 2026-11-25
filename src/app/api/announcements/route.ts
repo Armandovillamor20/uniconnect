@@ -160,8 +160,16 @@ export async function GET(req: Request) {
       },
     })
 
+    const staffOffices = await db.user.findMany({
+      where: { isActive: true, role: { in: ['SUPER_ADMIN', 'ADMIN', 'OFFICE'] }, officeName: { not: null } },
+      distinct: ['officeName'], select: { officeName: true },
+    })
+    const offices = new Set(['Office of the President', 'Office of the Registrar', 'Student Affairs Office'])
+    for (const name of [...staffOffices.map(u => u.officeName), ...announcements.map(a => a.publishingOffice)]) {
+      if (name?.trim()) offices.add(name.trim())
+    }
     return NextResponse.json(
-      { announcements },
+      { announcements, publishingOffices: [...offices].sort((a, b) => a.localeCompare(b)) },
       { status: 200, headers }
     )
   } catch (error) {

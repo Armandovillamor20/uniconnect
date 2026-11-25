@@ -305,7 +305,7 @@ function AdminApp({ token, user, onLogout }: { token: string; user: User; onLogo
         </aside>
         <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 p-4 sm:p-6 lg:px-8">
           {tab === 'dashboard' && <DashboardTab user={user} token={token} onAnnouncementsClick={status => { setAnnouncementStatus(status); setTab('announcements') }} onStudentsClick={canManageStudents ? () => setTab('students') : undefined} />}
-          {tab === 'announcements' && <AnnouncementsTab token={token} user={user} initialStatus={announcementStatus} />}
+          {tab === 'announcements' && <AnnouncementsTab token={token} initialStatus={announcementStatus} />}
           {tab === 'documents' && <DocumentsTab token={token} />}
           {tab === 'analytics' && <AnalyticsTab token={token} />}
           {tab === 'categories' && <CategoriesTab token={token} />}
@@ -649,8 +649,9 @@ function StatCard({ icon: Icon, label, value, color, onClick }: any) {
 }
 
 // ============== Announcements Tab ==============
-function AnnouncementsTab({ token, user, initialStatus }: { token: string; user: User; initialStatus: string }) {
+function AnnouncementsTab({ token, initialStatus }: { token: string; initialStatus: string }) {
   const [items, setItems] = useState<Announcement[]>([])
+  const [offices, setOffices] = useState<string[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [documents, setDocuments] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
@@ -670,6 +671,7 @@ function AnnouncementsTab({ token, user, initialStatus }: { token: string; user:
         api('/api/documents', { headers: authHeaders(token) }),
       ])
       setItems(a.announcements)
+      setOffices(a.publishingOffices)
       setCategories(c.categories)
       setDocuments(d.documents)
     } catch (e: any) {
@@ -686,7 +688,7 @@ function AnnouncementsTab({ token, user, initialStatus }: { token: string; user:
       api('/api/categories'),
       api('/api/documents', { headers: authHeaders(token) }),
     ]).then(([a, c, d]) => {
-      if (active) { setItems(a.announcements); setCategories(c.categories); setDocuments(d.documents) }
+      if (active) { setItems(a.announcements); setOffices(a.publishingOffices); setCategories(c.categories); setDocuments(d.documents) }
     }).catch(e => { if (active) setError(e.message) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
@@ -736,7 +738,7 @@ function AnnouncementsTab({ token, user, initialStatus }: { token: string; user:
           categories={categories}
           documents={documents}
           editing={editing}
-          user={user}
+          offices={offices}
           onClose={() => { setShowForm(false); setEditing(null) }}
           onSaved={() => { setShowForm(false); setEditing(null); load() }}
         />
@@ -926,7 +928,7 @@ function AnnouncementRow({ a, token, onEdit, onChanged }: any) {
   )
 }
 
-function AnnouncementForm({ token, categories, documents, editing, user, onClose, onSaved }: any) {
+function AnnouncementForm({ token, categories, documents, editing, offices, onClose, onSaved }: any) {
   const [title, setTitle] = useState(editing?.title || '')
   const [content, setContent] = useState(editing?.content || '')
   const [categoryId, setCategoryId] = useState(String(editing?.categoryId || ''))
@@ -935,7 +937,7 @@ function AnnouncementForm({ token, categories, documents, editing, user, onClose
   const [targetYearLevels, setTargetYearLevels] = useState(editing?.targetYearLevels || '')
   const [selectedColleges, setSelectedColleges] = useState<string[]>((editing?.targetDepartments || '').split(',').map((v: string) => v.trim()).filter(Boolean))
   const targetDepartments = selectedColleges.join(',')
-  const [publishingOffice, setPublishingOffice] = useState(editing?.publishingOffice || user.officeName || user.name)
+  const [publishingOffice, setPublishingOffice] = useState<string>(editing?.publishingOffice?.trim() || '')
   const [documentId, setDocumentId] = useState(String(editing?.documentId || ''))
   const [availableDocuments, setAvailableDocuments] = useState<any[]>(documents)
   const [documentUploading, setDocumentUploading] = useState(false)
@@ -1016,6 +1018,7 @@ function AnnouncementForm({ token, categories, documents, editing, user, onClose
   }
 
   const generatePreview = async () => {
+    if (!publishingOffice) { toast.error('Choose a publishing office'); return }
     if (!title || !content) { toast.error('Title and content required'); return }
     setGenerating(true)
     try {
@@ -1064,6 +1067,7 @@ function AnnouncementForm({ token, categories, documents, editing, user, onClose
   }
 
   const save = async (overrideStatus?: string) => {
+    if (!publishingOffice) { toast.error('Choose a publishing office'); return }
     if (!title.trim() || !content.trim()) { toast.error('Enter a title and announcement content'); return }
     if ((overrideStatus || status) === 'SCHEDULED' && !scheduledAt) { toast.error('Choose a scheduled date and time'); return }
     setSaving(true)
@@ -1156,7 +1160,14 @@ function AnnouncementForm({ token, categories, documents, editing, user, onClose
               <div className="space-y-2"><Label htmlFor="announcement-category">Category (optional)</Label>
                 <Select value={categoryId} onValueChange={setCategoryId}><SelectTrigger id="announcement-category" className="w-full"><SelectValue placeholder="Select category" /></SelectTrigger><SelectContent>{categories.map((c: Category) => <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>)}</SelectContent></Select>
               </div>
-              <div className="space-y-2"><Label htmlFor="publishing-office">Publishing office</Label><Input id="publishing-office" value={publishingOffice} onChange={e => setPublishingOffice(e.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="publishing-office">Publishing office *</Label>
+                <Select value={publishingOffice} onValueChange={setPublishingOffice}>
+                  <SelectTrigger id="publishing-office" aria-required="true" className="w-full min-w-0 [&>span]:truncate"><SelectValue placeholder="Choose a publishing office" /></SelectTrigger>
+                  <SelectContent>{Array.from(new Set<string>([...(offices ?? []), publishingOffice].filter(Boolean))).map(office =>
+                    <SelectItem key={office} value={office}>{office}</SelectItem>
+                  )}</SelectContent>
+                </Select>
+              </div>
             </div>
           </section>
 
