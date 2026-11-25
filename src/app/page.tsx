@@ -515,7 +515,6 @@ function DashboardTab({ user, token, onStudentsClick, onAnnouncementsClick }: { 
         <StatCard icon={TrendingUp} label="Feedback per 100 views" value={s.totalViews > 0 ? `${Math.round((s.totalFeedbacks / s.totalViews) * 100)}` : '0'} color="amber" />
       </div>
 
-      <NotificationOpenRate metric={s.notificationOpens} />
 
       {feedback && <Dialog open onOpenChange={open => { if (!open) setFeedback(null) }}>
         <DialogContent className="max-w-2xl">
@@ -1327,21 +1326,6 @@ function DocumentsTab({ token }: { token: string }) {
 }
 
 // ============== Analytics Tab ==============
-function NotificationOpenRate({ metric }: { metric: { opened: number; delivered: number; percent: number | null } }) {
-  return <Card>
-    <CardHeader>
-      <CardTitle className="text-base">Notification open rate</CardTitle>
-      <CardDescription>Student inbox · All time</CardDescription>
-    </CardHeader>
-    <CardContent>
-      {metric.percent === null ? <p className="text-sm text-slate-600">No in-app notifications delivered yet.</p> : <>
-        <p className="text-3xl font-bold tabular-nums">{metric.percent}%</p>
-        <p className="mt-1 text-sm text-slate-600">{metric.opened.toLocaleString()} of {metric.delivered.toLocaleString()} delivered notifications opened</p>
-      </>}
-    </CardContent>
-  </Card>
-}
-
 type MemoScore = {
   id: number; title: string; summary: string; version: string; reference: string
   stale: boolean; edits: number | null; words: number | null
@@ -1460,7 +1444,6 @@ function AnalyticsTab({ token }: { token: string }) {
         <h2 className="text-2xl font-bold text-slate-900">Student Engagement Analytics</h2>
         <p className="text-sm text-slate-500">Track views, reactions, comments, and feedback trends across announcements</p>
       </div>
-      <NotificationOpenRate metric={data.summary.notificationOpens} />
 
       <SummaryWordErrorRate token={token} />
 
