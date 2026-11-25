@@ -13,6 +13,7 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/documents": memoOcrFiles,
     "/api/documents/**": memoOcrFiles,
+    "/api/student/registration-proof": memoOcrFiles,
   },
   experimental: { agentUpgrade: "security" },
   typescript: {

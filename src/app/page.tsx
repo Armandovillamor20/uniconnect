@@ -448,7 +448,8 @@ function StudentsTab({ token }: { token: string }) {
           <thead><tr className="border-b text-slate-500"><th className="p-3">Name</th><th className="p-3">Student ID</th><th className="p-3">Email</th><th className="p-3">College</th><th className="p-3">Program</th><th className="p-3">Year</th><th>Campus verification</th><th className="p-2">Account status</th><th className="p-2">Actions</th></tr></thead>
           <tbody>{filtered.map(student => <tr key={student.id} className="border-b last:border-0"><td className="p-3">{student.name}</td><td className="p-3">{student.studentId || '—'}</td><td className="p-3">{student.email}</td><td className="p-3">{student.department || '—'}</td><td className="p-3">{student.program || '—'}</td><td className="p-3">{student.yearLevel || '—'}</td><td className="space-x-2">
             {student.registrationProof && !student.verifiedStudentId && <span className="text-sm font-medium text-amber-800">Pending review</span>}
-            {student.registrationProof && <Button variant="outline" size="sm" onClick={() => openReview(student)}>Review COR</Button>}
+            {student.verifiedStudentId && <span className="text-sm font-medium text-green-700">Campus verified</span>}
+            {student.registrationProof && <Button variant="outline" size="sm" onClick={() => openReview(student)}>View COR</Button>}
             {student.verifiedStudentId && <Button variant="ghost" size="sm" disabled={savingReview} onClick={() => review(student, false)}>Revoke approval</Button>}
             {!student.registrationProof && !student.verifiedStudentId && <span className="text-sm text-slate-500">Awaiting COR</span>}
           </td><td className="p-2"><Badge variant={student.isActive ? 'secondary' : 'outline'}>{student.isActive ? 'Active' : 'Inactive'}</Badge></td>

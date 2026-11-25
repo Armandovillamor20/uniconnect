@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import { getAuthUser } from '@/lib/auth'
 import { db } from '@/lib/db'
+import { extractMemo } from '@/lib/memo-extraction'
 
 const maxBytes = 8 * 1024 * 1024
 
@@ -56,16 +57,31 @@ export async function PUT(req: Request) {
 
   if (!user.studentId?.trim()) return Response.json({ error: 'Your profile needs a student ID' }, { status: 400 })
 
-  const proof = await db.$transaction(async tx => {
-    // Serialize uploads with admin reviews. Every new revision needs its own approval.
-    await tx.user.update({
-      where: { id: user.id }, data: { verified: false, verifiedStudentId: null },
+  const campusId = user.studentId.trim().toUpperCase()
+  let text: string
+  try {
+    const result = await extractMemo(jpeg, 'jpg')
+    text = (result.text ?? '').normalize('NFKC').toUpperCase().replace(/[‐‑–—]/g, '-').replace(/[ \t]*-[ \t]*/g, '-')
+  } catch {
+    return Response.json({ error: 'Text recognition is temporarily unavailable. Please try again.' }, { status: 503 })
+  }
+  if (!/\bCERTIFICATE\s+OF\s+REGISTRATION\b/.test(text) || !text.split(/[^A-Z0-9-]+/).includes(campusId)) {
+    return Response.json({ error: 'Could not match the COR heading and your student ID. Upload a clear photo showing both.' }, { status: 422 })
+  }
+  try {
+    const proof = await db.$transaction(async tx => {
+      await tx.user.update({
+        where: { id: user.id }, data: { verified: true, verifiedStudentId: campusId },
+      })
+      const data = { revision: randomUUID(), jpeg: new Uint8Array(jpeg), submittedAt: new Date() }
+      return tx.registrationProof.upsert({
+        where: { studentId: user.id }, create: { studentId: user.id, ...data }, update: data,
+        select: { submittedAt: true },
+      })
     })
-    const data = { revision: randomUUID(), jpeg: new Uint8Array(jpeg), submittedAt: new Date() }
-    return tx.registrationProof.upsert({
-      where: { studentId: user.id }, create: { studentId: user.id, ...data }, update: data,
-      select: { submittedAt: true },
-    })
-  })
-  return Response.json({ verified: false, submittedAt: proof.submittedAt })
+    return Response.json({ verified: true, submittedAt: proof.submittedAt })
+  } catch (error) {
+    if ((error as {code?: string}).code === 'P2002') return Response.json({ error: 'Another verified account already uses this student ID.' }, { status: 409 })
+    throw error
+  }
 }

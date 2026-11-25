@@ -5,7 +5,8 @@ import '../services/api_service.dart';
 
 class RegistrationProofCard extends StatefulWidget {
   final bool approved;
-  const RegistrationProofCard({super.key, required this.approved});
+  final VoidCallback? onVerified;
+  const RegistrationProofCard({super.key, required this.approved, this.onVerified});
 
   @override
   State<RegistrationProofCard> createState() => _RegistrationProofCardState();
@@ -100,11 +101,13 @@ class _RegistrationProofCardState extends State<RegistrationProofCard> {
     });
     try {
       final result = await ApiService.registrationProof(jpeg: photo);
-      if (mounted)
+      if (mounted) {
         setState(() {
           _apply(result);
           _photo = null;
         });
+        if (_approved) widget.onVerified?.call();
+      }
     } catch (error) {
       if (mounted)
         setState(
@@ -140,11 +143,11 @@ class _RegistrationProofCardState extends State<RegistrationProofCard> {
                         ? 'Verified. COR photo on file.'
                         : 'Verified. You can add your COR photo below.')
                     : _submitted
-                        ? 'Pending admin review. Refresh here to check your status.'
+                        ? 'COR on file. Submit a clear photo for automatic verification.'
                         : 'A COR photo is required.'),
                 const SizedBox(height: 8),
                 const Text(
-                    'Photograph the Certificate of Registration issued during enrollment. Include the full page and check that your details are readable. An administrator reviews each submission. Uploading a replacement returns your account to pending review.'),
+                    'Upload a clear photo of your Certificate of Registration. Your account is verified automatically when the certificate heading and your student ID can be read and matched.'),
                 const SizedBox(height: 8),
                 Wrap(spacing: 8, children: [
                   if (canTakePhoto)

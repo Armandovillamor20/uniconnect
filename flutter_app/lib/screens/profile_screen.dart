@@ -8,7 +8,8 @@ import 'registration_proof_card.dart';
 
 class ProfileScreen extends StatelessWidget {
   final User user;
-  const ProfileScreen({super.key, required this.user});
+  final VoidCallback? onCorVerified;
+  const ProfileScreen({super.key, required this.user, this.onCorVerified});
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +45,7 @@ class ProfileScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           if (user.isStudent) ...[
-            RegistrationProofCard(approved: user.verified),
+            RegistrationProofCard(approved: user.verified, onVerified: onCorVerified),
             _infoRow('Student ID', user.studentId ?? '-'),
             _infoRow('Program', user.program ?? '-'),
             _infoRow('Year Level', user.yearLevel ?? '-'),

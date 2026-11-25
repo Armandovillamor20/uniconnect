@@ -18,6 +18,7 @@ class MainNavigation extends StatefulWidget {
 
 class _MainNavigationState extends State<MainNavigation> {
   int _index = 0;
+  int _feedRevision = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -25,10 +26,10 @@ class _MainNavigationState extends State<MainNavigation> {
       body: IndexedStack(
         index: _index,
         children: [
-          FeedScreen(user: widget.user),
+          FeedScreen(key: ValueKey(_feedRevision), user: widget.user),
           SearchScreen(user: widget.user),
           FaqChatScreen(user: widget.user),
-          ProfileScreen(user: widget.user),
+          ProfileScreen(user: widget.user, onCorVerified: () => setState(() => _feedRevision++)),
         ],
       ),
       bottomNavigationBar: NavigationBar(
