@@ -25,7 +25,7 @@ import { colleges } from '@/lib/colleges'
 import {
   Megaphone, LayoutDashboard, FileText, Users, MessageSquare,
   Sparkles, Send, Trash2, Edit, Eye, LogOut, Plus, TrendingUp,
-  Clock, ThumbsUp, MessageCircle, AlertCircle, Upload, BookOpen,
+  Clock, Star, MessageCircle, AlertCircle, Upload, BookOpen,
   BarChart3, Menu, UserCog,
 } from 'lucide-react'
 
@@ -511,7 +511,7 @@ function DashboardTab({ user, token, onStudentsClick, onAnnouncementsClick }: { 
         {onStudentsClick ? <button type="button" onClick={onStudentsClick} className="text-left rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1c0ed7]" aria-label={`View all ${s.totalStudents} students`}><StatCard icon={Users} label="Students" value={s.totalStudents} color="purple" /></button> : <StatCard icon={Users} label="Students" value={s.totalStudents} color="purple" />}
         <StatCard icon={Eye} label="Total Views" value={s.totalViews} color="cyan" />
         <StatCard icon={MessageCircle} label="Comments" onClick={() => setFeedback('COMMENT')} value={s.totalComments} color="orange" />
-        <StatCard icon={ThumbsUp} label="Reactions" onClick={() => setFeedback('REACTION')} value={s.totalReactions} color="pink" />
+        <StatCard icon={Star} label="Ratings" onClick={() => setFeedback('REACTION')} value={s.totalReactions} color="pink" />
         <StatCard icon={MessageSquare} label="Total Feedback" onClick={() => setFeedback('ALL')} value={s.totalFeedbacks} color="blue" />
         <StatCard icon={TrendingUp} label="Feedback per 100 views" value={s.totalViews > 0 ? `${Math.round((s.totalFeedbacks / s.totalViews) * 100)}` : '0'} color="amber" />
       </div>
@@ -519,7 +519,7 @@ function DashboardTab({ user, token, onStudentsClick, onAnnouncementsClick }: { 
 
       {feedback && <Dialog open onOpenChange={open => { if (!open) setFeedback(null) }}>
         <DialogContent className="max-w-2xl">
-          <DialogHeader><DialogTitle>{{ COMMENT: 'Comments', REACTION: 'Reactions', ALL: 'Total Feedback' }[feedback]}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{{ COMMENT: 'Comments', REACTION: 'Ratings', ALL: 'Total Feedback' }[feedback]}</DialogTitle></DialogHeader>
           <FeedbackList token={token} filter={feedback} />
         </DialogContent>
       </Dialog>}
@@ -584,6 +584,11 @@ function DashboardTab({ user, token, onStudentsClick, onAnnouncementsClick }: { 
 }
 
 type FeedbackFilter = 'ALL' | 'COMMENT' | 'REACTION'
+function formatRating(value: string | null) {
+  if (value && /^[1-5]$/.test(value)) return value + (value === '1' ? ' star' : ' stars')
+  const legacyLabels: Record<string, string> = { like: 'Helpful', love: 'Love', confused: 'Confused' }
+  return value ? legacyLabels[value] ?? value : 'Rating unavailable'
+}
 type FeedbackRow = { id: number; type: string; comment: string | null; reaction: string | null; createdAt: string; user: { name: string }; announcement: { title: string } }
 
 function FeedbackList({ token, filter }: { token: string; filter: FeedbackFilter }) {
@@ -612,7 +617,7 @@ function FeedbackList({ token, filter }: { token: string; filter: FeedbackFilter
     {items.map(item => <article key={item.id} className="border-b pb-3 text-sm">
       <p className="font-semibold">{item.announcement.title}</p>
       <p className="text-xs text-slate-600">{item.user.name} &middot; {new Date(item.createdAt).toLocaleString()}</p>
-      <p className="mt-1 whitespace-pre-wrap break-words">{item.type === 'COMMENT' ? item.comment : 'Reaction: ' + ({ like: 'Helpful', love: 'Love', confused: 'Confused' }[item.reaction ?? ''] ?? item.reaction)}</p>
+      <p className="mt-1 whitespace-pre-wrap break-words">{item.type === 'COMMENT' ? item.comment : formatRating(item.reaction)}</p>
     </article>)}
     {loading ? <p role="status">Loading feedback...</p> : error ? <div role="alert">{error} <Button variant="outline" onClick={() => { setError(''); setLoading(true); setAttempt(n => n + 1) }}>Retry</Button></div>
       : next ? <Button variant="outline" onClick={() => { setLoading(true); setBefore(next) }}>Load more</Button>
@@ -1462,7 +1467,7 @@ function AnalyticsTab({ token }: { token: string }) {
     <div className="space-y-6 max-w-6xl">
       <div>
         <h2 className="text-2xl font-bold text-slate-900">Student Engagement Analytics</h2>
-        <p className="text-sm text-slate-500">Track views, reactions, comments, and feedback trends across announcements</p>
+        <p className="text-sm text-slate-500">Track views, ratings, comments, and feedback trends across announcements</p>
       </div>
 
       <SummaryWordErrorRate token={token} />
