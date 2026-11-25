@@ -25,6 +25,7 @@ export async function GET() {
     const current = review?.versionHash === hash
     if (current && review) { edits += review.edits; words += review.referenceWords; reviewed++ }
     return {id: a.id, title: a.title, summary: a.aiSummary, version: hash, reference: review?.referenceText ?? '',
+      sourceWords: summaryWords(a.content).length, summaryWords: summaryWords(a.aiSummary!).length,
       stale: Boolean(review && !current), edits: current ? review!.edits : null, words: current ? review!.referenceWords : null}
   })
   return Response.json({items, edits, words, reviewed}, {headers: {'Cache-Control': 'private, no-store'}})

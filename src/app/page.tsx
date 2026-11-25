@@ -1345,8 +1345,37 @@ function NotificationOpenRate({ metric }: { metric: { opened: number; delivered:
 type MemoScore = {
   id: number; title: string; summary: string; version: string; reference: string
   stale: boolean; edits: number | null; words: number | null
+  sourceWords: number; summaryWords: number
 }
 type SummaryScores = {items: MemoScore[]; edits: number; words: number; reviewed: number}
+function lengthChange(source: number, summary: number) {
+  const change = 100 * (source - summary) / source
+  if (change === 0) return 'Same length'
+  return Math.abs(change).toFixed(1) + (change > 0 ? '% shorter' : '% longer')
+}
+
+function SummaryLengthReduction({ items }: { items: MemoScore[] }) {
+  const measured = items.filter(m => m.sourceWords > 0 && m.summaryWords > 0)
+  const source = measured.reduce((n, m) => n + m.sourceWords, 0)
+  const summary = measured.reduce((n, m) => n + m.summaryWords, 0)
+  return <Card>
+    <CardHeader><CardTitle className="text-base">Summary length reduction</CardTitle>
+      <CardDescription>Automatically compares the saved announcement text with its AI summary.</CardDescription>
+    </CardHeader>
+    <CardContent className="space-y-3">
+      {source > 0 ? <>
+        <p className="text-xl font-bold">{lengthChange(source, summary)} overall</p>
+        <p className="text-sm">{source.toLocaleString()} original words → {summary.toLocaleString()} summary words across {measured.length} {measured.length === 1 ? 'memo' : 'memos'}</p>
+        <details><summary className="cursor-pointer text-sm font-medium">View results by memo</summary>
+          <ul className="mt-2 divide-y">{measured.map(m => <li key={m.id} className="py-2 text-sm">
+            <p className="font-medium">{m.title}</p>
+            <p>{m.sourceWords} → {m.summaryWords} words · {lengthChange(m.sourceWords, m.summaryWords)}</p>
+          </li>)}</ul>
+        </details>
+      </> : <p className="text-sm">No memos with countable source and summary text yet.</p>}
+    </CardContent>
+  </Card>
+}
 function SummaryWordErrorRate({ token }: { token: string }) {
   const [scores, setScores] = useState<SummaryScores | null>(null)
   const [selected, setSelected] = useState('')
@@ -1376,7 +1405,9 @@ function SummaryWordErrorRate({ token }: { token: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not save review') }
     finally { setBusy(false) }
   }
-  return <Card>
+  return <>
+    {scores && <SummaryLengthReduction items={scores.items} />}
+    <Card>
     <CardHeader><CardTitle className="text-base">Memo summary word error rate (WER)</CardTitle>
       <CardDescription>Word edits per 100 reference words across reviewed summaries. A valid paraphrase can still score as an error. Case and punctuation are ignored when comparing words.</CardDescription>
     </CardHeader>
@@ -1403,7 +1434,7 @@ function SummaryWordErrorRate({ token }: { token: string }) {
         <Button onClick={save} disabled={busy || !reference.trim()}>{busy ? 'Saving…' : 'Save reference and score'}</Button>
       </>}
     </CardContent>
-  </Card>
+  </Card></>
 }
 
 function AnalyticsTab({ token }: { token: string }) {
